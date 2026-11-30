@@ -18,7 +18,7 @@ developer has chosen to stop.
   needs both (Node 22.13+), `agent-browser` both (Node 18+), `assisted-by`
   Node 18+ only, `ticket` `python3` with its `venv` module (on Debian
   and Ubuntu, `python3-venv`), `tutorial-video` Node 20+ with `ffmpeg` (with
-  libx264) and ImageMagick 7's `magick`. Older or missing: the developer installs Node.js the way
+  libx264) and ImageMagick 7's `magick` (Debian and Ubuntu ship 6). Older or missing: the developer installs Node.js the way
   their machine manages software; offer the usual options (distribution
   package, nvm, Homebrew on macOS) and let them choose. On Debian and Ubuntu,
   npm is a package of its own.

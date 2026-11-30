@@ -324,6 +324,14 @@ export async function startCapture(o) {
       await loc.waitFor({ state: 'attached' });
       const box = await loc.boundingBox();
       const delta = box ? box.y - opts.viewport.height / 3 : 0;
+      // The wheel scrolls whatever is under the pointer: bring it over the
+      // target's column first, so a panel that scrolls on its own (an Odoo
+      // form, a sidebar) moves rather than the page.
+      if (box) {
+        const { width: w, height: h } = opts.viewport;
+        const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+        await moveTo(clamp(box.x + box.width / 2, w * 0.05, w * 0.95), clamp(box.y + box.height / 2, h * 0.3, h * 0.7));
+      }
       const n = Math.max(2, Math.round(duration * 60));
       let done = 0;
       const start = Date.now() / 1000;

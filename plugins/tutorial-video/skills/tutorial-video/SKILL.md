@@ -9,7 +9,7 @@ Makes a silent screen tutorial of a web app: captions instead of a voice, soft U
 
 **Licence.** Remotion is free for non-profit organizations whatever their headcount, for individuals and for teams of up to three. For anyone else, check the licence before rendering: Remotion's `remotion-license` skill, or <https://www.remotion.dev/docs/license/faq>.
 
-The project template sits in `template/` inside this skill's folder, the folder this SKILL.md was loaded from, written `<skill>` here. Work in a copy: the skill folder can be read-only.
+The project template sits in `${CLAUDE_SKILL_DIR}/template/`. Work in a copy: the skill folder can be read-only.
 
 ## Check the tools
 
@@ -22,13 +22,13 @@ The project template sits in `template/` inside this skill's folder, the folder 
 
 ## Set up the project
 
-1. Copy the template into the video's project folder: `cp -R <skill>/template/. <project>/`. Then, in the project, run `npm install`, `npx playwright install chromium` (on Linux, `npx playwright install --with-deps chromium`, which adds the system libraries) and `npm run setup` (the free Inter font and the synthesized UI sounds).
+1. Copy the template into the video's project folder, a folder of its own outside the repository of the app being filmed (its timeline and stills keep what the screen showed): `mkdir -p <project> && cp -R "${CLAUDE_SKILL_DIR}/template/." <project>/ && chmod -R u+w <project>` (the copy keeps the skill folder's permissions). Then, in the project, run `npm install`, `npx playwright install chromium` (on Linux, `npx playwright install --with-deps chromium`, which adds the system libraries) and `npm run setup` (the free Inter font and the synthesized UI sounds).
 2. Install Remotion's agent skills **in this project**, never machine-wide: `npx remotion skills add`. They are the reference for Remotion's API: read them (start with `remotion-best-practices`) before changing a component.
-3. Fill in `brand.json`: colours, fonts, logo in `public/brand/`, the app's name. The fields are in [composition](references/composition.md#brand). The brand belongs to whoever the video is for:
-   - **Their design system first.** Before choosing any colour, look for a design-system skill that applies to this project: the project's `AGENTS.md` or `CLAUDE.md` may name it; at Compassion it is `compassion-design`. Load it, follow its rules for video, fonts and logos, and map its colour roles, font files and logo onto the `brand.json` fields.
+3. Fill in `brand.json`: colours, fonts, logo in `public/brand/`, the app's name. The fields are in [composition](references/composition.md#brand). The brand belongs to whoever the video is for: ask the human when the request does not say.
+   - **Their design system first.** Before choosing any colour, look for a design-system skill that applies: the app's repository (its `AGENTS.md`, `CLAUDE.md` or remote) may name it; at Compassion it is `compassion-design`. Load it, follow its rules for video, fonts and logos, and map its colour roles, font files and logo onto the `brand.json` fields. Such a skill may first check that the work is its organization's; the video folder is new and has no remote, so pass on what the human said.
    - When the video is for an organization whose design-system skill is not available here, ask the human for access to it, or for the approved colours, font and logo, before choosing any.
    - With no design system, ask the human for the brand, or keep the template's defaults.
-   - **A brand font's licence must cover video.** When it does, list the font files where they already are, by `path`: never copy them into the project, and never commit them. `npm run setup` links their folder into `public/fonts/external/`, which git ignores. When the licence does not cover video, or nobody knows, keep the template's free font (Inter, SIL OFL) and ask the human.
+   - **A brand font's licence must cover video.** When it does, list the font files by `path` from a stable folder outside any repository: never copy them into the project, and never commit them. A design system's own folder can change with each update (a plugin cache has its version in the path), so install the files once with its font installer when it has one, into a folder such as `~/Library/Fonts/<brand>` or `~/.local/share/fonts/<brand>`, never into the video's project, and list them from there. Then run `npm run setup` again: it links their folder into `public/fonts/external/`, which git ignores. When the licence does not cover video, or nobody knows, keep the template's free font (Inter, SIL OFL) and ask the human.
 
 Done when `npm run check` reports no `brand`, `contrast` or `audio` error, and the brand comes from the design system when one applies.
 

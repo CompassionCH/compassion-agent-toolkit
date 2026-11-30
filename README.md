@@ -2,8 +2,8 @@
 
 Compassion Switzerland's shared setup for AI coding agents on our Odoo work,
 for **Claude Code**, plus a translation glossary for anyone writing in
-Compassion's languages and Compassion's design system for anything visual.
-Two layers:
+Compassion's languages, Compassion's design system for anything visual, and
+screen tutorial videos. Two layers:
 
 1. **Guardrails, enforced for everyone** through managed settings: no reading
    credentials, no force-push.
@@ -35,12 +35,16 @@ The catalog is a common floor, not anyone's personal setup.
 > - `assisted-by`: Node.js 18+
 > - `ticket`: Python 3 with `venv` (on Debian and Ubuntu, `python3-venv`)
 > - `tutorial-video`: Node.js 20+ and npm, ffmpeg with libx264, and
->   ImageMagick 7; the agent installs the rest in each video's folder
+>   ImageMagick 7 (`magick`; Debian and Ubuntu ship 6, install 7 another
+>   way). The agent installs Remotion and Playwright in each video's folder
+>   and Playwright's Chromium in its shared cache (on Linux with
+>   `--with-deps`, which needs sudo)
 > - `compassion-design`: read access to the private
 >   `CompassionCH/compassion-design` repository (ask Compassion Suisse IT), and
 >   `gh auth login` then `gh auth setup-git` once, so Claude Code can fetch it
 >
-> A plugin missing its Node.js warns when a session starts.
+> A plugin missing its Node.js warns when a session starts; `tutorial-video`
+> checks its tools when it starts a video.
 
 ### 1. Choose your plugins
 

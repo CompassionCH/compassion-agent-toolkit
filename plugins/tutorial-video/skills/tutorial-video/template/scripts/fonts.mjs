@@ -26,6 +26,11 @@ const ext = 'public/fonts/external';
 fs.rmSync(ext, { recursive: true, force: true });
 for (const f of files.filter((x) => x.path)) if (!fs.existsSync(f.path)) throw new Error(`Font file not found: ${path.resolve(f.path)}`);
 const dirs = fontDirs(brand);
+const root = path.resolve('.');
+for (const dir of dirs) {
+  const abs = path.resolve(dir || '.');
+  if (abs === root || abs.startsWith(root + path.sep)) throw new Error(`Brand font folder ${abs} is inside the project: keep licensed fonts in a folder outside it and list them by path`);
+}
 if (dirs.length) {
   fs.mkdirSync(ext, { recursive: true });
   dirs.forEach((dir, i) => fs.symlinkSync(path.resolve(dir), path.join(ext, String(i)), 'dir'));

@@ -32,7 +32,7 @@ await cap.finish();
 | `press(keys, opts)` | Presses a shortcut such as `'ControlOrMeta+a'`; the video shows it as key badges unless `show: false`. Write a letter in lower case, as a real key sends it: `'ControlOrMeta+S'` sends a capital `S` that an app listening for `s` ignores. Badges show letters in capitals either way. |
 | `hover(target, opts)` | Moves to the element and dwells (`dwell`, default 0.6 s). |
 | `focus(target, opts)` | Frames the camera on an element without acting on it. `ring: true` also rings it, for a result to point at. |
-| `scroll(target)` | Wheels the page until the element sits near the top third. |
+| `scroll(target)` | Brings the pointer over the element's column, then wheels until the element sits near the top third: the wheel moves whatever is under the pointer, so a panel that scrolls on its own (an Odoo form, a sidebar) scrolls rather than the page. |
 | `wait(seconds)` | Holds while the screen shows something worth reading. |
 | `goto(url)` | Navigates by address, with the load cut. |
 | `finish()` | Stops recording, encodes the video, writes the timeline and warns about storyboard steps not captured. |

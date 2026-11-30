@@ -55,7 +55,7 @@
 
 - **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it.
 - **A value, then where it shows.** When a step sets a value that shows somewhere else (a web page, a report, a list), follow it with a step that goes there (`cap.goto`, or the menu the viewer would use) and one that rings the value (`cap.focus(…, { ring: true })`), captioned with where it comes from: "The **Banner text** shows under the dates."
-- **Before and after.** When an action makes something appear or disappear (a line, a button, a section), frame that place before the action too (`cap.focus` at the end of the previous step), so the viewer sees it change.
+- **Before and after.** When an action makes something appear or disappear (a line, a button, a section), let the viewer see that place before and after. A step has one framing, and `cap.focus` sets it for the whole step, so either give the "before" a short step of its own (`cap.focus(place)`, captioned with what is there now), or focus the action's step on a container that holds both the control and the place that changes.
 
 ## Translations
 
