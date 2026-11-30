@@ -21,6 +21,7 @@ Two layers:
 | `odoo-rules` | The Odoo rules on top of `code-rules`: access rights, side effects in transactions, translations. Installs `code-rules` too |
 | `translation-glossary` | Compassion's agreed words in each language (sponsorship, gifts, donations, form of address), for translating or writing interface text, letters, emails, newsletters and web copy. Also in the Claude desktop app, see [below](#translation-glossary-in-the-claude-desktop-app) |
 | `compassion-design` | Compassion's look for anything visual (websites, MyCompassion pages, emails, documents): colours, type, layout, every website component, icons, pictograms, logos and the licensed fonts. **Its repository is private**, see [below](#using-compassion-design) |
+| `odoo-tutorial-video` | Short tutorial videos of an Odoo feature for staff (1–3 minutes): the camera zooms on each field, a pointer clicks, a spotlight shows where to look, then where the field appears; captions and an optional voice-over, in the Compassion look. Uses `agent-browser` and `compassion-design` |
 
 The catalog is a common floor, not anyone's personal setup.
 
@@ -79,6 +80,10 @@ The catalog is a common floor, not anyone's personal setup.
 
 ```
 /plugin install compassion-design@compassion
+```
+
+```
+/plugin install odoo-tutorial-video@compassion
 ```
 
 **Or let your agent do it.** Paste this into a new Claude Code session; it

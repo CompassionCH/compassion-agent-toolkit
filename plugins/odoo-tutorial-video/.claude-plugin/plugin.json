@@ -1,0 +1,9 @@
+{
+  "name": "odoo-tutorial-video",
+  "version": "1.0.0",
+  "description": "Short tutorial videos of an Odoo feature for Compassion staff: screenshots of your local Odoo animated in Remotion with a moving camera, a pointer, spotlights, captions and an optional voice-over, in the Compassion look.",
+  "author": { "name": "Compassion Switzerland IT" },
+  "repository": "https://github.com/CompassionCH/compassion-agent-toolkit",
+  "license": "MIT",
+  "keywords": ["video", "tutorial", "remotion", "odoo", "training"]
+}

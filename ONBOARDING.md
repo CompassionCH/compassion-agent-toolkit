@@ -62,6 +62,9 @@ Show them the catalog and ask which they want:
 - **compassion-design**: Compassion's look for anything visual (colours,
   type, layout, website components, icons, logos, the licensed fonts); needs
   read access to its private repository (step 1)
+- **odoo-tutorial-video**: short tutorial videos of an Odoo feature for
+  staff, made from screenshots of their local Odoo; uses agent-browser and
+  compassion-design
 
 Tell them the trade-offs:
 
@@ -158,6 +161,9 @@ In the repository they work on, with Claude Code started there:
   page titles use in Compassion's design?" → the agent opens
   `compassion-design:compassion-design` and answers from the skill's
   references.
+- odoo-tutorial-video: "How would you film a two-minute tutorial of one
+  Odoo form?" → the agent opens `odoo-tutorial-video:odoo-tutorial-video`
+  and answers with a shot list.
 
 Close with the three habits: read every diff as if a colleague wrote it; give
 Claude a way to check itself (a test, the browser, the Odoo log); one task per

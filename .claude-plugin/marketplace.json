@@ -52,6 +52,11 @@
         "repo": "CompassionCH/compassion-design"
       },
       "description": "Compassion's look for anything visual: colours, type, layout, website components, icons, logos and the licensed fonts. Its repository is private: Compassion staff with access only."
+    },
+    {
+      "name": "odoo-tutorial-video",
+      "source": "./plugins/odoo-tutorial-video",
+      "description": "Short tutorial videos of an Odoo feature for staff: a camera, a pointer and spotlights over screenshots of your local Odoo, with captions, in the Compassion look."
     }
   ]
 }
