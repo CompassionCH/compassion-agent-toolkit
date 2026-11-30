@@ -1,0 +1,392 @@
+// Playwright capture helper: drives the real app with human pacing, records the
+// screen at device scale factor 2 and writes capture/timeline.json, which the
+// composition reads. Usage: see capture/capture.mjs.
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+const DEFAULT_PACE = {
+  charsPerSecond: 12, // typing speed
+  jitter: 0.3, // ± share of each key interval
+  leadIn: 0.4, // pause at the start of a step, so the camera moves before the cursor
+  beforeClick: 0.15, // dwell on the target before pressing
+  afterClick: 0.8, // pause after a click (the composition needs at least 0.6 s)
+  afterType: 0.5, // pause after the last key
+  afterLoad: 0.8, // pause once a page or view has loaded
+  keepBeforeCut: 0.25, // seconds of the old screen kept after a navigating click
+  moveMin: 0.35, // shortest cursor move, seconds
+  moveMax: 0.9, // longest cursor move, seconds
+  pxPerSecond: 2200, // cursor speed between the two
+};
+
+const sleep = (s) => new Promise((r) => setTimeout(r, Math.max(0, s * 1000)));
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
+
+function run(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} exited ${code}\n${err.slice(-2000)}`))));
+  });
+}
+
+function union(boxes) {
+  const b = boxes.filter(Boolean);
+  if (!b.length) return null;
+  const x = Math.min(...b.map((r) => r.x));
+  const y = Math.min(...b.map((r) => r.y));
+  const r = Math.max(...b.map((q) => q.x + q.width));
+  const bot = Math.max(...b.map((q) => q.y + q.height));
+  return { x, y, width: r - x, height: bot - y };
+}
+
+const roundBox = (b) => b && { x: round(b.x, 1), y: round(b.y, 1), width: round(b.width, 1), height: round(b.height, 1) };
+
+/**
+ * Start the browser, open `url` and start recording.
+ * @param {object} o
+ * @param {string} o.url first screen of the video (recording starts once it has loaded)
+ * @param {string} [o.storyboard] storyboard path; every step() id must exist in it
+ * @param {{width:number,height:number}} [o.viewport] CSS pixels, 16:9
+ * @param {number} [o.scale] device scale factor (2 keeps text sharp at zoom 2)
+ * @param {string[]} [o.hide] CSS selectors hidden in every frame (update notices, cookie banners)
+ * @param {(page: import('playwright').Page) => Promise<void>} [o.prepare] runs before recording starts
+ */
+export async function startCapture(o) {
+  const opts = {
+    storyboard: 'storyboard.json',
+    viewport: { width: 1920, height: 1080 },
+    scale: 2,
+    quality: 92,
+    hide: [],
+    headless: true,
+    out: 'capture',
+    video: 'public/capture/screen.mp4',
+    ...o,
+  };
+  const pace = { ...DEFAULT_PACE, ...(o.pace ?? {}) };
+  const storyboard = JSON.parse(await fs.readFile(opts.storyboard, 'utf8'));
+  const known = new Map();
+  for (const ch of storyboard.chapters) for (const s of ch.steps) known.set(s.id, { ...s, chapter: ch.id });
+
+  const framesDir = path.join(opts.out, 'frames');
+  await fs.rm(framesDir, { recursive: true, force: true });
+  await fs.mkdir(framesDir, { recursive: true });
+  await fs.mkdir(path.dirname(opts.video), { recursive: true });
+
+  // --force-device-scale-factor makes the screencast deliver device pixels;
+  // the context's deviceScaleFactor alone yields CSS-pixel frames.
+  const browser = await chromium.launch({
+    headless: opts.headless,
+    args: [`--force-device-scale-factor=${opts.scale}`, '--hide-scrollbars'],
+  });
+  const context = await browser.newContext({ viewport: opts.viewport, deviceScaleFactor: opts.scale, colorScheme: 'light' });
+  if (opts.hide.length) {
+    const css = `${opts.hide.join(',')}{display:none!important}`;
+    await context.addInitScript((rule) => {
+      const add = () => {
+        const s = document.createElement('style');
+        s.textContent = rule;
+        (document.head || document.documentElement).append(s);
+      };
+      if (document.documentElement) add();
+      else document.addEventListener('DOMContentLoaded', add);
+    }, css);
+  }
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  if (opts.prepare) await opts.prepare(page);
+  await page.goto(opts.url, { waitUntil: 'load' });
+  await page.waitForLoadState('networkidle').catch(() => {});
+
+  // Screencast: one JPEG per screen change, stamped with wall-clock seconds.
+  const cdp = await context.newCDPSession(page);
+  const frames = [];
+  const writes = [];
+  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+    const file = path.join(framesDir, `${String(frames.length).padStart(6, '0')}.jpg`);
+    frames.push({ t: metadata.timestamp, file });
+    writes.push(fs.writeFile(file, Buffer.from(data, 'base64')));
+  });
+  await cdp.send('Page.startScreencast', {
+    format: 'jpeg',
+    quality: opts.quality,
+    maxWidth: opts.viewport.width * opts.scale,
+    maxHeight: opts.viewport.height * opts.scale,
+    everyNthFrame: 1,
+  });
+  const deadline = Date.now() + 10000;
+  while (!frames.length) {
+    if (Date.now() > deadline) {
+      await browser.close();
+      throw new Error('The screencast sent no frame in 10 s: check that the start page renders.');
+    }
+    await sleep(0.02);
+  }
+  const t0 = frames[0].t;
+  const now = () => Date.now() / 1000 - t0;
+
+  let mouse = o.cursorStart ?? { x: opts.viewport.width * 0.62, y: opts.viewport.height * 0.58 };
+  await page.mouse.move(mouse.x, mouse.y);
+  const steps = [];
+  const cuts = [];
+  let current = null;
+  let lastBox = null;
+  let lastLoc = null;
+
+  const need = () => {
+    if (!current) throw new Error('Call actions inside cap.step(id, async () => { ... })');
+    return current;
+  };
+  const locate = (target) => (typeof target === 'string' ? page.locator(target) : target);
+
+  async function boxOf(target) {
+    const loc = locate(target);
+    await loc.waitFor({ state: 'visible' });
+    await loc.scrollIntoViewIfNeeded();
+    const box = await loc.boundingBox();
+    if (!box) throw new Error(`No box for ${loc}`);
+    const label = await loc
+      .evaluate((el) => [...new Set([el.getAttribute('aria-label'), el.labels?.[0]?.innerText, /^(submit|button|reset)$/.test(el.type) && el.value, el.innerText, el.getAttribute('placeholder'), el.getAttribute('title')].filter(Boolean).map((t) => t.trim()))].join(' | '))
+      .catch(() => '');
+    lastLoc = loc;
+    return { loc, box, label: label.replace(/\s+/g, ' ').slice(0, 160) };
+  }
+
+  async function moveTo(x, y) {
+    const from = mouse;
+    const dist = Math.hypot(x - from.x, y - from.y);
+    if (dist < 2) return;
+    const dur = Math.min(pace.moveMax, Math.max(pace.moveMin, dist / pace.pxPerSecond + 0.2));
+    // A slight arc reads as a hand, a straight line as a robot.
+    const nx = -(y - from.y) / dist;
+    const ny = (x - from.x) / dist;
+    const bow = Math.min(60, dist * 0.06) * (x > from.x ? 1 : -1);
+    const start = Date.now() / 1000;
+    const n = Math.max(2, Math.round(dur * 60));
+    for (let i = 1; i <= n; i++) {
+      await sleep(start + (i / n) * dur - Date.now() / 1000);
+      const p = ease(i / n);
+      const arc = Math.sin(Math.PI * p) * bow;
+      const px = from.x + (x - from.x) * p + nx * arc;
+      const py = from.y + (y - from.y) * p + ny * arc;
+      await page.mouse.move(px, py);
+      current?.cursor.push([round(now()), round(px, 1), round(py, 1)]);
+    }
+    mouse = { x, y };
+  }
+
+  function pointIn(box, position) {
+    if (position) return { x: box.x + position.x, y: box.y + position.y };
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  async function settle({ navigates, until, cut, clickAt }) {
+    if (!navigates && !until) return;
+    if (until) await locate(until).waitFor({ state: 'visible' });
+    await page.waitForLoadState('load');
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+    await sleep(0.3);
+    if (cut !== false) {
+      const from = clickAt + pace.keepBeforeCut;
+      const to = now();
+      if (to > from + 0.05) cuts.push([round(from), round(to)]);
+    }
+    await sleep(pace.afterLoad);
+  }
+
+  const cap = {
+    page,
+    context,
+    browser,
+    pace,
+
+    /** One storyboard step. Its caption shows while `fn` runs. */
+    async step(id, fn) {
+      if (current) throw new Error(`step("${id}") started inside step("${current.id}")`);
+      const sb = known.get(id);
+      if (!sb) throw new Error(`Step "${id}" is not in ${opts.storyboard}`);
+      current = { id, chapter: sb.chapter, caption: sb.caption ?? '', start: round(now()), actions: [], shortcuts: [], cursor: [[round(now()), round(mouse.x, 1), round(mouse.y, 1)]], focus: null };
+      await sleep(pace.leadIn);
+      await fn(cap);
+      current.end = round(now());
+      for (const a of current.actions) if (a.end === null) a.end = current.end;
+      current.target = roundBox(current.focus ?? union(current.actions.filter((a) => a.type !== 'press' && a.type !== 'focus').map((a) => a.box)));
+      for (const a of current.actions) a.box = roundBox(a.box);
+      delete current.focus;
+      steps.push(current);
+      current = null;
+    },
+
+    /** Frame the camera on `target` without acting on it; ring: true also highlights it. */
+    async focus(target, { ring = false } = {}) {
+      const s = need();
+      const { box, label } = await boxOf(target);
+      s.focus = s.focus ? union([s.focus, box]) : box;
+      s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label });
+      lastBox = box;
+    },
+
+    async hover(target, { position, dwell = 0.6 } = {}) {
+      const s = need();
+      const start = now();
+      const { box, label } = await boxOf(target);
+      const p = pointIn(box, position);
+      await moveTo(p.x, p.y);
+      await sleep(dwell);
+      s.actions.push({ type: 'hover', start: round(start), end: round(now()), box, label });
+      lastBox = box;
+    },
+
+    /**
+     * Click like a person: move, dwell, press.
+     * navigates: the click loads a new page; until: a locator that shows the
+     * view is ready. Either way the loading time is cut from the video.
+     */
+    async click(target, { position, navigates = false, until, cut, pause } = {}) {
+      const s = need();
+      const start = now();
+      const { box, label } = await boxOf(target);
+      const p = pointIn(box, position);
+      await moveTo(p.x, p.y);
+      await sleep(pace.beforeClick);
+      const at = now();
+      await page.mouse.down();
+      await sleep(0.06);
+      const nav = navigates ? page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() }) : null;
+      await page.mouse.up();
+      if (nav) await nav;
+      s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label });
+      lastBox = box;
+      if (navigates || until) await settle({ navigates, until, cut, clickAt: at });
+      else await sleep(pause ?? pace.afterClick);
+    },
+
+    /**
+     * Type at about 12 characters a second. With a target, click it first.
+     * secret: the timeline records dots instead of the text.
+     */
+    async type(target, text, { secret = false, cps = pace.charsPerSecond, position } = {}) {
+      const s = need();
+      if (!target) lastLoc = null; // the focused field: keep lastBox, never an earlier element's locator
+      let box = lastBox;
+      let label = '';
+      const start = now();
+      if (target) {
+        ({ box, label } = await boxOf(target));
+        const p = pointIn(box, position);
+        await moveTo(p.x, p.y);
+        await sleep(pace.beforeClick);
+        const at = now();
+        await page.mouse.down();
+        await sleep(0.06);
+        await page.mouse.up();
+        s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label });
+        await sleep(0.35);
+      }
+      const keys = [];
+      const typeStart = now();
+      for (const ch of text) {
+        keys.push(round(now()));
+        await page.keyboard.type(ch);
+        let gap = 1 / cps;
+        gap *= 1 + (Math.random() * 2 - 1) * pace.jitter;
+        if (ch === ' ' || /[.,!?]/.test(ch)) gap += 0.05;
+        await sleep(gap);
+      }
+      // The field may reflow as text replaces a selection: keep its final box too.
+      const boxEnd = lastLoc ? await lastLoc.boundingBox().catch(() => null) : null;
+      s.actions.push({ type: 'type', start: round(typeStart), end: round(now()), box, boxEnd: roundBox(boxEnd), label, text: secret ? '•'.repeat(text.length) : text, keys });
+      lastBox = boxEnd ?? box;
+      await sleep(pace.afterType);
+    },
+
+    /** Press a shortcut, e.g. 'ControlOrMeta+a' (letters in lower case); the video shows key badges unless show is false. */
+    async press(keys, { show = true, pause = 0.6 } = {}) {
+      const s = need();
+      await sleep(0.2);
+      const t = now();
+      await page.keyboard.press(keys);
+      s.actions.push({ type: 'press', start: round(t), end: round(t), t: round(t), keys, box: lastBox, label: keys });
+      if (show) s.shortcuts.push({ t: round(t), keys: keys.split('+') });
+      await sleep(pause);
+    },
+
+    /** Scroll the page with the wheel until `target` sits near the top third. */
+    async scroll(target, { duration = 0.9 } = {}) {
+      need();
+      const loc = locate(target);
+      await loc.waitFor({ state: 'attached' });
+      const box = await loc.boundingBox();
+      const delta = box ? box.y - opts.viewport.height / 3 : 0;
+      const n = Math.max(2, Math.round(duration * 60));
+      let done = 0;
+      const start = Date.now() / 1000;
+      for (let i = 1; i <= n; i++) {
+        await sleep(start + (i / n) * duration - Date.now() / 1000);
+        const want = delta * ease(i / n);
+        await page.mouse.wheel(0, want - done);
+        done = want;
+      }
+      await sleep(0.4);
+    },
+
+    async wait(seconds) {
+      need();
+      await sleep(seconds);
+    },
+
+    /** Navigate by address; the load is cut from the video. */
+    async goto(url) {
+      need();
+      const at = now();
+      await page.goto(url, { waitUntil: 'load' });
+      await settle({ navigates: true, clickAt: at });
+    },
+
+    /** Stop recording, encode the video and write the timeline. */
+    async finish() {
+      if (current) throw new Error(`finish() inside step("${current.id}")`);
+      await sleep(0.3);
+      await cdp.send('Page.stopScreencast');
+      const end = now();
+      await Promise.all(writes);
+      await browser.close();
+
+      const missing = [...known.keys()].filter((id) => !steps.some((s) => s.id === id));
+      if (missing.length) console.warn(`Storyboard steps not captured: ${missing.join(', ')}`);
+
+      // Variable-rate frames to a constant 60 fps video.
+      const list = path.join(opts.out, 'frames.ffconcat');
+      const lines = ['ffconcat version 1.0'];
+      frames.forEach((f, i) => {
+        const next = i + 1 < frames.length ? frames[i + 1].t - t0 : end;
+        lines.push(`file '${path.relative(opts.out, f.file)}'`, `duration ${Math.max(0.001, next - (f.t - t0)).toFixed(6)}`);
+      });
+      lines.push(`file '${path.relative(opts.out, frames.at(-1).file)}'`);
+      await fs.writeFile(list, lines.join('\n') + '\n');
+      await run('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-vf', 'fps=60,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-g', '30', '-movflags', '+faststart', opts.video]);
+
+      const timeline = {
+        version: 1,
+        capturedAt: new Date().toISOString(),
+        app: { url: opts.url, viewport: opts.viewport, deviceScaleFactor: opts.scale },
+        video: { file: path.relative('public', opts.video), width: opts.viewport.width * opts.scale, height: opts.viewport.height * opts.scale, fps: 60, duration: round(end) },
+        frames: frames.map((f) => round(f.t - t0)),
+        cuts,
+        steps,
+      };
+      await fs.writeFile(path.join(opts.out, 'timeline.json'), JSON.stringify(timeline, null, 1) + '\n');
+      await fs.rm(framesDir, { recursive: true, force: true });
+      await fs.rm(list, { force: true });
+      console.log(`Captured ${steps.length} steps, ${frames.length} screen frames, ${end.toFixed(1)} s → ${opts.video}, ${path.join(opts.out, 'timeline.json')}`);
+      return timeline;
+    },
+  };
+  return cap;
+}

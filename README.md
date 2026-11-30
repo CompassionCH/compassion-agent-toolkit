@@ -21,6 +21,7 @@ Two layers:
 | `odoo-rules` | The Odoo rules on top of `code-rules`: access rights, side effects in transactions, translations. Installs `code-rules` too |
 | `translation-glossary` | Compassion's agreed words in each language (sponsorship, gifts, donations, form of address), for translating or writing interface text, letters, emails, newsletters and web copy. Also in the Claude desktop app, see [below](#translation-glossary-in-the-claude-desktop-app) |
 | `compassion-design` | Compassion's look for anything visual (websites, MyCompassion pages, emails, documents): colours, type, layout, every website component, icons, pictograms, logos and the licensed fonts. **Its repository is private**, see [below](#using-compassion-design) |
+| `tutorial-video` | Screen tutorial videos of any web app, captured from the real app: a camera that follows each step, a cursor, a ring on the element in use, captions and soft UI sounds. Re-capture after a UI change, or translate the captions, without rewriting the video. In Compassion's look on Compassion work, with `compassion-design` |
 
 The catalog is a common floor, not anyone's personal setup.
 
@@ -33,6 +34,8 @@ The catalog is a common floor, not anyone's personal setup.
 >   Ubuntu, npm is a package of its own)
 > - `assisted-by`: Node.js 18+
 > - `ticket`: Python 3 with `venv` (on Debian and Ubuntu, `python3-venv`)
+> - `tutorial-video`: Node.js 20+ and npm, ffmpeg with libx264, and
+>   ImageMagick 7; the agent installs the rest in each video's folder
 > - `compassion-design`: read access to the private
 >   `CompassionCH/compassion-design` repository (ask Compassion Suisse IT), and
 >   `gh auth login` then `gh auth setup-git` once, so Claude Code can fetch it
@@ -79,6 +82,10 @@ The catalog is a common floor, not anyone's personal setup.
 
 ```
 /plugin install compassion-design@compassion
+```
+
+```
+/plugin install tutorial-video@compassion
 ```
 
 **Or let your agent do it.** Paste this into a new Claude Code session; it

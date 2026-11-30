@@ -1,0 +1,71 @@
+{
+  "appName": "Your app",
+  "colors": {
+    "cardBackground": "#14213D",
+    "cardBackgroundTo": "#0B1426",
+    "cardText": "#FFFFFF",
+    "cardMuted": "#B8C4E0",
+    "stage": "#1C2C52",
+    "stageTo": "#0F1A33",
+    "accent": "#3B6CF6",
+    "emphasis": "#FFD257",
+    "captionBackground": "#14213D",
+    "captionText": "#FFFFFF",
+    "captionMuted": "#B8C4E0",
+    "cursor": "#FFFFFF",
+    "ring": "#FFD257",
+    "ringOutline": "#14213D"
+  },
+  "thread": [
+    [
+      "#3B6CF6",
+      1
+    ],
+    [
+      "#FFD257",
+      1
+    ]
+  ],
+  "font": {
+    "family": "Inter",
+    "files": [
+      {
+        "url": "fonts/inter-latin-wght-normal.woff2",
+        "weight": "100 900",
+        "unicodeRange": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
+      },
+      {
+        "url": "fonts/inter-latin-ext-wght-normal.woff2",
+        "weight": "100 900",
+        "unicodeRange": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"
+      }
+    ]
+  },
+  "logo": null,
+  "caption": {
+    "size": 40,
+    "width": 1320,
+    "weight": 500,
+    "boldWeight": 700,
+    "opacity": 0.94
+  },
+  "layout": {
+    "inset": 0.035,
+    "radius": 14,
+    "captionBand": 260,
+    "targetPadding": 40
+  },
+  "camera": {
+    "zoom": 1.8,
+    "duration": 0.9
+  },
+  "timing": {
+    "intro": 2.8,
+    "chapterCard": 1.4,
+    "outro": 3.0
+  },
+  "sound": {
+    "click": 0.6,
+    "key": 0.5
+  }
+}

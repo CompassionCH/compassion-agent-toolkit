@@ -52,6 +52,11 @@
         "repo": "CompassionCH/compassion-design"
       },
       "description": "Compassion's look for anything visual: colours, type, layout, website components, icons, logos and the licensed fonts. Its repository is private: Compassion staff with access only."
+    },
+    {
+      "name": "tutorial-video",
+      "source": "./plugins/tutorial-video",
+      "description": "Screen tutorial videos of a web app, captured from the real app: camera, cursor, rings and captions. In Compassion's look on Compassion work."
     }
   ]
 }

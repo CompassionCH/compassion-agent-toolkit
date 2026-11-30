@@ -1,0 +1,97 @@
+// Types for plan.js: the shape every component reads. Frames are output
+// frames at plan.fps; boxes and points are the app's CSS pixels.
+
+export type Box = { x: number; y: number; width: number; height: number };
+export type Point = { x: number; y: number };
+export type Camera = { z: number; cx: number; cy: number };
+export type Geometry = { k: number; sw: number; sh: number; ox: number; oy: number };
+
+export type Piece = { kind: string; step?: string; chapter?: number; from: number; duration: number; src: number; freeze: boolean };
+export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; index?: number };
+export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
+export type Ring = { box: Box; from: number; to: number };
+export type Click = { f: number; x: number; y: number };
+export type Shortcut = { f: number; keys: string[] };
+export type Step = {
+  id: string;
+  chapter: number;
+  from: number;
+  to: number;
+  caption: string;
+  captionPosition: 'top' | 'bottom';
+  cam: Camera;
+  target: Box | null;
+  rings: Ring[];
+  clicks: Click[];
+  keys: number[];
+  shortcuts: Shortcut[];
+  hold: number;
+  natural: number;
+  targetSeconds?: number;
+};
+export type Caption = { text: string; from: number; to: number; chapter: number; position: 'top' | 'bottom' };
+export type CameraKey = { f: number; cam: Camera; snap?: boolean; duration?: number; step?: string };
+
+export type Plan = {
+  fps: number;
+  width: number;
+  height: number;
+  durationInFrames: number;
+  geo: Geometry;
+  viewport: { width: number; height: number };
+  video: { file: string; width: number; height: number; fps: number; duration: number };
+  keyboard: string;
+  pieces: Piece[];
+  playing: Piece[];
+  cursor: [number, number, number][];
+  cards: Card[];
+  chapters: Chapter[];
+  steps: Step[];
+  captions: Caption[];
+  cameraKeys: CameraKey[];
+  clicks: Click[];
+  keys: number[];
+  shortcuts: Shortcut[];
+};
+
+export const RULES: {
+  fps: number;
+  width: number;
+  height: number;
+  deviceScaleFactor: number;
+  zoomMin: number;
+  zoomMax: number;
+  captionMinPx: number;
+  safeMargin: number;
+  contrastMin: number;
+  captionBase: number;
+  wordsPerSecond: number;
+  holdAfterClick: number;
+  frozenMax: number;
+  chapterMin: number;
+  chapterMax: number;
+};
+export const WIDE: Camera;
+
+export function plainText(text: string | undefined): string;
+export function wordCount(text: string | undefined): number;
+export function readingTime(text: string | undefined): number;
+export function parseEmphasis(text: string | undefined): { text: string; bold?: boolean }[];
+export function fontDirs(brand: unknown): string[];
+export function fontUrls(brand: unknown): string[];
+export function stageGeometry(brand: unknown, viewport: { width: number; height: number }): Geometry;
+export function toStage(geo: Geometry, p: Point): Point;
+export function boxToStage(geo: Geometry, b: Box): Box;
+export function viewOf(cam: Camera): { x: number; y: number; w: number; h: number; z: number };
+export function project(cam: Camera, p: Point): Point;
+export function projectBox(cam: Camera, b: Box): Box;
+export function freeArea(brand: unknown, position: 'top' | 'bottom'): Box;
+export function captionBandRect(brand: unknown, position: 'top' | 'bottom'): Box;
+export function springProgress(t: number, duration: number): number;
+export function cameraAt(plan: Plan, f: number): Camera;
+export function sourceAt(plan: Plan, f: number): number;
+export function outputAt(plan: Plan, t: number): number;
+export function cursorAt(plan: Plan, t: number): Point | null;
+export function buildPlan(input: { storyboard: unknown; timeline: unknown; brand: unknown; lang?: string }): Plan;
+export function toSrt(plan: Plan): string;
+export function toChapters(plan: Plan, introTitle: string): string;
