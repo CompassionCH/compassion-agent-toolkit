@@ -1,6 +1,6 @@
 {
   "name": "compassion-bundler",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "All the Compassion plugins in one install: every other plugin in this marketplace.",
   "author": {
     "name": "Compassion Switzerland IT"
@@ -19,6 +19,7 @@
     "code-rules",
     "odoo-rules",
     "translation-glossary",
-    "compassion-design"
+    "compassion-design",
+    "tutorial-video"
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "compassion",
-  "description": "Compassion Switzerland: optional Claude Code plugins for Odoo work, a translation glossary and Compassion's design system. Install the ones you want, or compassion-bundler for all of them.",
+  "description": "Compassion Switzerland: optional Claude Code plugins for Odoo work, a translation glossary, Compassion's design system and screen tutorial videos. Install the ones you want, or compassion-bundler for all of them.",
   "owner": {
     "name": "Compassion Switzerland IT"
   },
@@ -52,6 +52,11 @@
         "repo": "CompassionCH/compassion-design"
       },
       "description": "Compassion's look for anything visual: colours, type, layout, website components, icons, logos and the licensed fonts. Its repository is private: Compassion staff with access only."
+    },
+    {
+      "name": "tutorial-video",
+      "source": "./plugins/tutorial-video",
+      "description": "Screen tutorial videos of a web app, captured from the real app: camera, cursor, rings and captions. In Compassion's look on Compassion work."
     }
   ]
 }

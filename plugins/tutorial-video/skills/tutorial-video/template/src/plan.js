@@ -1,0 +1,460 @@
+// The plan: storyboard + timeline + brand → every frame's timing, camera,
+// captions and events. Pure functions, shared by the composition (src/) and
+// the quality scripts (scripts/), so what is checked is what is rendered.
+
+export const RULES = {
+  fps: 60,
+  width: 1920,
+  height: 1080,
+  deviceScaleFactor: 2,
+  zoomMin: 1,
+  zoomMax: 2,
+  captionMinPx: 32,
+  safeMargin: 0.05, // title-safe margin, share of each side
+  contrastMin: 4.5, // WCAG AA, normal text
+  captionBase: 1, // seconds on screen: base + words / wordsPerSecond
+  wordsPerSecond: 3,
+  holdAfterClick: 0.6, // seconds between a click and the next camera move
+  frozenMax: 2, // longest still stretch without a caption, seconds
+  chapterMin: 60,
+  chapterMax: 90,
+};
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const lerp = (a, b, p) => a + (b - a) * p;
+
+export const plainText = (text) => (text ?? '').replace(/\*\*/g, '');
+export const wordCount = (text) => plainText(text).split(/\s+/).filter(Boolean).length;
+export const readingTime = (text) => (text ? RULES.captionBase + wordCount(text) / RULES.wordsPerSecond : 0);
+
+/** Split "Choose **Save**." into [{text:'Choose '},{text:'Save',bold:true},{text:'.'}]. */
+export function parseEmphasis(text) {
+  return (text ?? '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) =>
+    part.startsWith('**') ? { text: part.slice(2, -2), bold: true } : { text: part },
+  );
+}
+
+/** Texts in the requested language: translations[lang] overrides by key. */
+export function texts(storyboard, lang = storyboard.lang) {
+  const t = (lang && lang !== storyboard.lang && storyboard.translations?.[lang]) || {};
+  const pick = (key, fallback) => t[key] ?? fallback ?? '';
+  return {
+    lang: lang ?? storyboard.lang,
+    intro: { title: pick('intro.title', storyboard.intro?.title), subtitle: pick('intro.subtitle', storyboard.intro?.subtitle) },
+    outro: { title: pick('outro.title', storyboard.outro?.title), subtitle: pick('outro.subtitle', storyboard.outro?.subtitle) },
+    chapter: (c) => pick(`chapter:${c.id}`, c.title),
+    caption: (s) => pick(s.id, s.caption),
+  };
+}
+
+// ---------------------------------------------------------------- fonts
+
+/**
+ * Folders outside the project that hold brand font files given by "path".
+ * scripts/fonts.mjs links each as public/fonts/external/<index>: Remotion's
+ * server follows a linked folder but refuses a linked file.
+ */
+export function fontDirs(brand) {
+  const dirs = [];
+  for (const f of brand.font.files) {
+    if (!f.path) continue;
+    const dir = f.path.split(/[\\/]/).slice(0, -1).join('/');
+    if (!dirs.includes(dir)) dirs.push(dir);
+  }
+  return dirs;
+}
+
+/** The public/ URL of each brand font file, in brand.font.files order. */
+export function fontUrls(brand) {
+  const dirs = fontDirs(brand);
+  return brand.font.files.map((f) => {
+    if (f.url) return f.url;
+    const parts = f.path.split(/[\\/]/);
+    const name = parts.pop();
+    return `fonts/external/${dirs.indexOf(parts.join('/'))}/${name}`;
+  });
+}
+
+// ---------------------------------------------------------------- geometry
+
+/** Where the captured screen sits on the 1920×1080 stage at zoom 1. */
+export function stageGeometry(brand, viewport) {
+  const inset = brand.layout?.inset ?? 0;
+  const k = (RULES.width * (1 - 2 * inset)) / viewport.width;
+  const sw = viewport.width * k;
+  const sh = viewport.height * k;
+  return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2 };
+}
+
+export const toStage = (geo, p) => ({ x: geo.ox + p.x * geo.k, y: geo.oy + p.y * geo.k });
+export const boxToStage = (geo, b) => b && { x: geo.ox + b.x * geo.k, y: geo.oy + b.y * geo.k, width: b.width * geo.k, height: b.height * geo.k };
+
+/** Camera {z, cx, cy}: zoom and the stage point at the frame centre. */
+export function viewOf(cam) {
+  const w = RULES.width / cam.z;
+  const h = RULES.height / cam.z;
+  return { x: cam.cx - w / 2, y: cam.cy - h / 2, w, h, z: cam.z };
+}
+
+export const project = (cam, p) => {
+  const v = viewOf(cam);
+  return { x: (p.x - v.x) * v.z, y: (p.y - v.y) * v.z };
+};
+
+export function projectBox(cam, b) {
+  const a = project(cam, { x: b.x, y: b.y });
+  return { x: a.x, y: a.y, width: b.width * cam.z, height: b.height * cam.z };
+}
+
+/**
+ * Keep the view inside the captured screen once it is smaller than the
+ * screen (no stage margin shows in a close-up), else centred on the stage.
+ */
+function clampCam(cam, geo) {
+  const z = clamp(cam.z, RULES.zoomMin, RULES.zoomMax);
+  const w = RULES.width / z;
+  const h = RULES.height / z;
+  const axis = (c, size, start, len, stage) => (size <= len ? clamp(c, start + size / 2, start + len - size / 2) : stage / 2);
+  return { z, cx: axis(cam.cx, w, geo.ox, geo.sw, RULES.width), cy: axis(cam.cy, h, geo.oy, geo.sh, RULES.height) };
+}
+
+export const WIDE = { z: 1, cx: RULES.width / 2, cy: RULES.height / 2 };
+
+/** The frame area left for the target once the caption band is taken. */
+export function freeArea(brand, captionPosition) {
+  const band = brand.layout?.captionBand ?? 260;
+  const m = RULES.height * RULES.safeMargin;
+  return captionPosition === 'top'
+    ? { x: m, y: band, width: RULES.width - 2 * m, height: RULES.height - band - m }
+    : { x: m, y: m, width: RULES.width - 2 * m, height: RULES.height - band - m };
+}
+
+export function cameraFor(brand, geo, box, { mode, zoom }, captionPosition) {
+  if (mode === 'wide' || !box) return WIDE;
+  const b = boxToStage(geo, box);
+  const free = freeArea(brand, captionPosition);
+  const pad = brand.layout?.targetPadding ?? 40;
+  const fit = Math.min((free.width - 2 * pad) / b.width, (free.height - 2 * pad) / b.height);
+  const z = clamp(Math.min(fit, zoom ?? brand.camera?.zoom ?? 1.8), RULES.zoomMin, RULES.zoomMax);
+  const ax = free.x + free.width / 2;
+  const ay = free.y + free.height / 2;
+  // Put the box centre on the free area's centre: frame = (stage - view) * z.
+  const vx = b.x + b.width / 2 - ax / z;
+  const vy = b.y + b.height / 2 - ay / z;
+  return clampCam({ z, cx: vx + RULES.width / z / 2, cy: vy + RULES.height / z / 2 }, geo);
+}
+
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+export function captionBandRect(brand, position) {
+  const band = brand.layout?.captionBand ?? 260;
+  return position === 'top' ? { x: 0, y: 0, width: RULES.width, height: band } : { x: 0, y: RULES.height - band, width: RULES.width, height: band };
+}
+
+// ---------------------------------------------------------------- motion
+
+/** Critically damped spring, 0→1 over `duration` seconds: no overshoot, no linear segment. */
+export function springProgress(t, duration) {
+  if (t <= 0) return 0;
+  if (t >= duration) return 1;
+  const w = 7.43 / duration; // reaches 99.5 % at `duration`
+  const raw = (x) => 1 - (1 + w * x) * Math.exp(-w * x);
+  return raw(t) / raw(duration);
+}
+
+function blendCam(a, b, p, geo) {
+  const dist = Math.hypot(b.cx - a.cx, b.cy - a.cy);
+  // Far pans between two close-ups pull back a little mid-way, like a camera operator.
+  const dip = Math.min(a.z, b.z) > 1.05 ? Math.min(1, dist / RULES.width) * 0.45 * Math.sin(Math.PI * p) : 0;
+  const lz = lerp(Math.log(a.z), Math.log(b.z), p) - dip;
+  return clampCam({ z: Math.exp(lz), cx: lerp(a.cx, b.cx, p), cy: lerp(a.cy, b.cy, p) }, geo);
+}
+
+/** Camera at output frame f from the plan's keyframes. */
+export function cameraAt(plan, f) {
+  const keys = plan.cameraKeys;
+  let from = keys[0].cam;
+  let to = keys[0].cam;
+  let start = keys[0].f;
+  let dur = 0;
+  for (const k of keys) {
+    if (k.f > f) break;
+    from = dur ? blendCam(from, to, springProgress((k.f - start) / plan.fps, dur), plan.geo) : to;
+    to = k.cam;
+    start = k.f;
+    dur = k.snap ? 0 : k.duration;
+  }
+  if (!dur) return to;
+  return blendCam(from, to, springProgress((f - start) / plan.fps, dur), plan.geo);
+}
+
+// ---------------------------------------------------------------- time
+
+/** Source seconds shown at output frame f. */
+export function sourceAt(plan, f) {
+  for (const p of plan.pieces) {
+    if (f < p.from + p.duration) return p.freeze ? p.src : p.src + (Math.max(f, p.from) - p.from) / plan.fps;
+  }
+  const last = plan.pieces.at(-1);
+  return last.freeze ? last.src : last.src + last.duration / plan.fps;
+}
+
+/** Output frame that shows source second t (a cut maps to the frame after it). */
+export function outputAt(plan, t) {
+  let lastEnd = 0;
+  for (const p of plan.playing) {
+    const end = p.src + p.duration / plan.fps;
+    if (t < p.src) return p.from;
+    if (t < end) return p.from + Math.round((t - p.src) * plan.fps);
+    lastEnd = p.from + p.duration;
+  }
+  return lastEnd;
+}
+
+/** Cursor position (screen CSS px) at source second t. */
+export function cursorAt(plan, t) {
+  const path = plan.cursor;
+  if (!path.length) return null;
+  if (t <= path[0][0]) return { x: path[0][1], y: path[0][2] };
+  for (let i = 1; i < path.length; i++) {
+    if (t <= path[i][0]) {
+      const [t0, x0, y0] = path[i - 1];
+      const [t1, x1, y1] = path[i];
+      const p = t1 > t0 ? (t - t0) / (t1 - t0) : 1;
+      return { x: lerp(x0, x1, p), y: lerp(y0, y1, p) };
+    }
+  }
+  const l = path.at(-1);
+  return { x: l[1], y: l[2] };
+}
+
+// ---------------------------------------------------------------- build
+
+/**
+ * @param {{storyboard:any, timeline:any, brand:any, lang?:string}} input
+ */
+export function buildPlan({ storyboard, timeline, brand, lang }) {
+  const fps = RULES.fps;
+  const tx = texts(storyboard, lang);
+  const geo = stageGeometry(brand, timeline.app.viewport);
+  const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
+  const camDuration = brand.camera?.duration ?? 0.9;
+  const cuts = timeline.cuts ?? [];
+  const byId = new Map(timeline.steps.map((s) => [s.id, s]));
+
+  // Storyboard order decides the video; the timeline supplies times and boxes.
+  const chapters = storyboard.chapters
+    .map((c) => ({ ...c, steps: c.steps.filter((s) => byId.has(s.id)).map((s) => ({ sb: s, cap: byId.get(s.id) })) }))
+    .filter((c) => c.steps.length);
+  const flat = chapters.flatMap((c) => c.steps);
+  flat.forEach((s, i) => {
+    s.srcStart = s.cap.start;
+    s.srcEnd = i + 1 < flat.length ? flat[i + 1].cap.start : s.cap.end;
+    // Source sub-ranges left once the loading cuts are removed.
+    let ranges = [[s.srcStart, s.srcEnd]];
+    for (const [a, b] of cuts) {
+      ranges = ranges.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(([p, q]) => q - p > 1e-3)));
+    }
+    s.ranges = ranges;
+    s.natural = ranges.reduce((n, [x, y]) => n + y - x, 0);
+    s.caption = tx.caption(s.sb);
+    s.hold = 0;
+  });
+
+  // Output seconds after the step's first frame that source second t lands on.
+  const offsetIn = (s, t) => {
+    let o = 0;
+    for (const [x, y] of s.ranges) {
+      if (t < x) return o;
+      if (t < y) return o + t - x;
+      o += y - x;
+    }
+    return o;
+  };
+
+  // Caption blocks: consecutive steps with the same text read as one caption.
+  const blocks = [];
+  for (const c of chapters) {
+    let cur = null;
+    for (const s of c.steps) {
+      if (cur && s.caption && s.caption === cur.text) cur.steps.push(s);
+      else blocks.push((cur = { text: s.caption, steps: [s] }));
+    }
+  }
+
+  // Holds: a caption stays long enough to read; a click is followed by a
+  // pause before the camera moves on.
+  for (const b of blocks) {
+    const need = readingTime(b.text) + 0.3;
+    const have = b.steps.reduce((n, s) => n + s.natural, 0);
+    if (need > have) b.steps.at(-1).hold += need - have;
+  }
+  for (const s of flat) {
+    const clicks = s.cap.actions.filter((a) => a.type === 'click').map((a) => a.t);
+    if (!clicks.length) continue;
+    const after = s.natural + s.hold - offsetIn(s, Math.max(...clicks));
+    if (after < RULES.holdAfterClick + 0.05) s.hold += RULES.holdAfterClick + 0.05 - after;
+  }
+
+  // Lay out the output timeline in seconds, then snap to frames.
+  const segs = [];
+  let t = 0;
+  const push = (seg, dur) => {
+    segs.push({ ...seg, start: t, end: t + dur });
+    t += dur;
+  };
+  const firstSrc = flat[0].srcStart;
+  push({ kind: 'intro', freezeAt: firstSrc }, timing.intro);
+  chapters.forEach((c, ci) => {
+    const prevEnd = ci === 0 ? firstSrc : chapters[ci - 1].steps.at(-1).srcEnd;
+    if (timing.chapterCard > 0) {
+      push({ kind: 'card-out', chapter: ci, freezeAt: prevEnd }, timing.chapterCard / 2);
+      push({ kind: 'card-in', chapter: ci, freezeAt: c.steps[0].srcStart }, timing.chapterCard / 2);
+    }
+    for (const s of c.steps) {
+      s.outStart = t;
+      for (const [x, y] of s.ranges) push({ kind: 'play', step: s.sb.id, src: x }, y - x);
+      if (s.hold > 0) push({ kind: 'hold', step: s.sb.id, freezeAt: s.srcEnd - 1 / fps }, s.hold);
+      s.outEnd = t;
+    }
+  });
+  push({ kind: 'outro', freezeAt: flat.at(-1).srcEnd - 1 / fps }, timing.outro);
+
+  const F = (sec) => Math.round(sec * fps);
+  const pieces = segs
+    .map((g) => ({ ...g, from: F(g.start), duration: F(g.end) - F(g.start) }))
+    .filter((p) => p.duration > 0)
+    .map((g) => ({ kind: g.kind, step: g.step, chapter: g.chapter, from: g.from, duration: g.duration, src: g.kind === 'play' ? g.src : g.freezeAt, freeze: g.kind !== 'play' }));
+  const base = {
+    fps,
+    width: RULES.width,
+    height: RULES.height,
+    durationInFrames: F(t),
+    geo,
+    viewport: timeline.app.viewport,
+    video: timeline.video,
+    keyboard: storyboard.keyboard ?? 'mac',
+    pieces,
+    playing: pieces.filter((p) => !p.freeze),
+    cursor: flat.flatMap((s) => s.cap.cursor ?? []).sort((a, b) => a[0] - b[0]),
+  };
+
+  // Cards and chapters.
+  const cardSegs = (kind, ci) => segs.filter((g) => (kind === 'chapter' ? g.kind.startsWith('card') && g.chapter === ci : g.kind === kind));
+  /** @type {{kind: 'intro'|'chapter'|'outro', from: number, to: number, title: string, subtitle?: string, index?: number}[]} */
+  const cards = [{ kind: 'intro', from: 0, to: F(timing.intro), title: tx.intro.title, subtitle: tx.intro.subtitle }];
+  const outChapters = chapters.map((c, ci) => {
+    const cs = cardSegs('chapter', ci);
+    const from = cs.length ? F(cs[0].start) : F(c.steps[0].outStart);
+    if (cs.length) cards.push({ kind: 'chapter', index: ci, from, to: F(cs.at(-1).end), title: tx.chapter(c) });
+    return { index: ci, id: c.id, title: tx.chapter(c), from, contentFrom: F(c.steps[0].outStart), to: F(c.steps.at(-1).outEnd), target: c.steps.reduce((n, s) => n + (s.sb.target_s ?? 0), 0) };
+  });
+  cards.push({ kind: 'outro', from: F(segs.at(-1).start), to: F(t), title: tx.outro.title, subtitle: tx.outro.subtitle });
+
+  // Steps: frames, camera, caption position, actions.
+  const lastCutStart = (after) => cuts.map(([a]) => a).filter((a) => a >= after).sort((a, b) => a - b)[0] ?? Infinity;
+  const steps = flat.map((s) => {
+    const ci = chapters.findIndex((c) => c.steps.includes(s));
+    const camOpts = { mode: s.sb.camera ?? (s.cap.target ? 'target' : 'wide'), zoom: s.sb.zoom };
+    let position = 'bottom';
+    let cam = cameraFor(brand, geo, s.cap.target, camOpts, position);
+    if (s.cap.target && overlaps(projectBox(cam, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'bottom'))) {
+      const top = cameraFor(brand, geo, s.cap.target, camOpts, 'top');
+      if (!overlaps(projectBox(top, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'top'))) {
+        position = 'top';
+        cam = top;
+      }
+    }
+    // Rings: one per element in use; consecutive actions on one element merge.
+    const rings = [];
+    for (const a of s.cap.actions) {
+      if (a.type === 'press' || !a.box) continue;
+      if (a.type === 'focus' && !a.ring) continue;
+      const box = a.boxEnd ?? a.box; // typing can reflow the field: ring its final box
+      const from = outputAt(base, a.start);
+      const endSrc = a.end ?? s.cap.end;
+      const to = Math.min(outputAt(base, endSrc) + F(0.35), outputAt(base, lastCutStart(endSrc)), F(s.outEnd));
+      const prev = rings.at(-1);
+      if (prev && JSON.stringify(prev.box) === JSON.stringify(box) && from - prev.to < F(0.6)) prev.to = Math.max(prev.to, to);
+      else rings.push({ box, from, to });
+    }
+    return {
+      id: s.sb.id,
+      chapter: ci,
+      from: F(s.outStart),
+      to: F(s.outEnd),
+      caption: s.caption,
+      captionPosition: position,
+      cam,
+      target: s.cap.target,
+      rings,
+      clicks: s.cap.actions.filter((a) => a.type === 'click').map((a) => ({ f: outputAt(base, a.t), x: a.at[0], y: a.at[1] })),
+      keys: s.cap.actions.filter((a) => a.type === 'type').flatMap((a) => a.keys.map((k) => outputAt(base, k))),
+      shortcuts: (s.cap.shortcuts ?? []).map((k) => ({ f: outputAt(base, k.t), keys: k.keys })),
+      hold: s.hold,
+      natural: s.natural,
+      targetSeconds: s.sb.target_s,
+    };
+  });
+
+  // Captions: blocks with frames and one position each.
+  const captions = blocks
+    .filter((b) => b.text)
+    .map((b) => {
+      const st = b.steps.map((s) => steps.find((p) => p.id === s.sb.id));
+      return { text: b.text, from: st[0].from, to: st.at(-1).to, chapter: st[0].chapter, position: st.some((p) => p.captionPosition === 'top') ? 'top' : 'bottom' };
+    });
+
+  // Camera keys: wide behind each chapter card, then each step's framing.
+  /** @type {{f: number, cam: {z: number, cx: number, cy: number}, snap?: boolean, duration?: number, step?: string}[]} */
+  const keys = [{ f: 0, cam: WIDE, snap: true }];
+  for (const c of outChapters) {
+    const card = cards.find((k) => k.kind === 'chapter' && k.index === c.index);
+    if (card) keys.push({ f: Math.round((card.from + card.to) / 2), cam: WIDE, snap: true });
+  }
+  let prev = null;
+  for (const s of steps) {
+    const same = prev && prev.chapter === s.chapter && Math.abs(prev.cam.z - s.cam.z) < 0.01 && Math.hypot(prev.cam.cx - s.cam.cx, prev.cam.cy - s.cam.cy) < 4;
+    if (!same) keys.push({ f: s.from, cam: s.cam, duration: camDuration, step: s.id });
+    prev = s;
+  }
+  return {
+    ...base,
+    cards,
+    chapters: outChapters,
+    steps,
+    captions,
+    cameraKeys: keys.sort((a, b) => a.f - b.f),
+    clicks: steps.flatMap((s) => s.clicks),
+    keys: steps.flatMap((s) => s.keys),
+    shortcuts: steps.flatMap((s) => s.shortcuts),
+  };
+}
+
+// ---------------------------------------------------------------- outputs
+
+const stamp = (sec, sep = ',') => {
+  const ms = Math.round(sec * 1000);
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}${sep}${String(ms % 1000).padStart(3, '0')}`;
+};
+
+export function toSrt(plan) {
+  return plan.captions
+    .map((c, i) => `${i + 1}\n${stamp(c.from / plan.fps)} --> ${stamp(c.to / plan.fps)}\n${parseEmphasis(c.text).map((p) => (p.bold ? `<b>${p.text}</b>` : p.text)).join('')}\n`)
+    .join('\n');
+}
+
+/**
+ * YouTube-style chapter list: chapter 1 starts at 0:00 and takes in the intro
+ * card, since YouTube ignores a list with any chapter under 10 s.
+ */
+export function toChapters(plan) {
+  const mmss = (f) => {
+    const s = Math.round(f / plan.fps);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  return plan.chapters.map((c, i) => `${i ? mmss(c.from) : '0:00'} ${c.title}`).join('\n') + '\n';
+}

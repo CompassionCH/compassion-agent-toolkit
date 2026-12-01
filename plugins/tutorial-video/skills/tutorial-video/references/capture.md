@@ -1,0 +1,79 @@
+# Capture
+
+`capture/helper.mjs` drives the real app with Playwright at human pace, records the screen and writes `capture/timeline.json`; `capture/capture.mjs` is the script that uses it. The template's `capture.mjs` is an example to replace.
+
+## How it records
+
+- Chromium runs headless with a 1920×1080 viewport at device scale factor 2, launched with `--force-device-scale-factor=2`. Without that flag the screencast delivers CSS-pixel frames whatever the context's scale factor, and text blurs at zoom 2.
+- Chrome's screencast sends one JPEG per screen change, stamped with the time. `finish()` turns them into a constant 60 fps H.264 file, `public/capture/screen.mp4` (3840×2160), and deletes the frames.
+- Recording starts once the start URL has loaded. A navigating click or a `goto` cuts its loading time from the video: the viewer sees the click, then the loaded page.
+- The capture shows no cursor. The helper records its path, and the composition draws it.
+
+## API
+
+```js
+import { startCapture } from './helper.mjs';
+const cap = await startCapture({ url, hide: ['.update-nag'] });
+const { page } = cap;
+await cap.step('log-in', async () => {
+  await cap.type('#user_login', user);
+  await cap.type('#user_pass', password, { secret: true });
+  await cap.click('#wp-submit', { navigates: true });
+});
+await cap.finish();
+```
+
+| Call | Does |
+| --- | --- |
+| `startCapture(options)` | Launches the browser, runs `prepare(page)` if given (on a blank page, before `url` opens: for cookies, routes, or a login that navigates by itself), opens `url`, starts recording. Options: `url` (required), `storyboard` (default `storyboard.json`), `viewport` (16:9 CSS px, default 1920×1080), `scale` (2), `hide` (CSS selectors hidden on every page and frame), `pace` (overrides below), `cursorStart` ({x, y}), `headless` (true). |
+| `step(id, fn)` | One storyboard step; `id` must exist in the storyboard. The camera frames the union of the elements acted on, or what `focus` names. Steps cannot nest. |
+| `click(target, opts)` | Moves along an eased, slightly arched path, dwells, clicks, then pauses. `navigates: true` waits for the new page and cuts the load. `until: locator` waits for that element (a single-page view), also cut. `position: {x, y}` clicks at that offset in the element. `pause` overrides the pause after the click. |
+| `type(target, text, opts)` | Clicks `target` (or types into the focused element when `target` is `null`), then types at about 12 characters a second with natural jitter. `secret: true` writes dots to the timeline instead of the text. The ring follows the field's box after typing, as text can reflow it. |
+| `press(keys, opts)` | Presses a shortcut such as `'ControlOrMeta+a'`; the video shows it as key badges unless `show: false`. Write a letter in lower case, as a real key sends it: `'ControlOrMeta+S'` sends a capital `S` that an app listening for `s` ignores. Badges show letters in capitals either way. |
+| `hover(target, opts)` | Moves to the element and dwells (`dwell`, default 0.6 s). |
+| `focus(target, opts)` | Frames the camera on an element without acting on it. `ring: true` also rings it, for a result to point at. |
+| `scroll(target)` | Brings the pointer over the element's column, then wheels until the element sits near the top third: the wheel moves whatever is under the pointer, so a panel that scrolls on its own (an Odoo form, a sidebar) scrolls rather than the page. |
+| `wait(seconds)` | Holds while the screen shows something worth reading. |
+| `goto(url)` | Navigates by address, with the load cut. |
+| `finish()` | Stops recording, encodes the video, writes the timeline and warns about storyboard steps not captured. |
+
+A `target` is a CSS selector or a Playwright locator. Prefer role locators (`page.getByRole('button', { name: 'Save' })`). For elements inside an iframe, use `page.frameLocator(…).locator(…)`: boxes come back in page coordinates.
+
+**Pacing defaults**, overridable through `pace`: `charsPerSecond` 12, `leadIn` 0.4 s at the start of a step (the camera moves first, then the cursor), `beforeClick` 0.15 s, `afterClick` 0.8 s, `afterType` 0.5 s, `afterLoad` 0.8 s, `keepBeforeCut` 0.25 s of the old page after a navigating click, cursor moves of 0.35 to 0.9 s. Lowering `afterClick` below 0.6 s breaks the rhythm rule; the plan then adds a hold.
+
+## Repeatable captures
+
+- Restore the app's data before each capture: the script runs `CAPTURE_RESET` (a shell command) first when it is set.
+- Use a test account whose interface language is the captions' language, with first-run guides already dismissed.
+- Hide what the viewer must not see or should not be distracted by (update notices, cookie banners, other people's data) with `hide`, rather than editing frames later.
+- Take the login from environment variables the human sets before starting the agent (the template reads `APP_USER` and `APP_PASSWORD`), or use the test account they name. Never read a credentials file to get it.
+- `secret: true` keeps typed text out of the timeline only: the video shows what the field shows. When signing in is not part of the tutorial, log in inside `prepare` (`startCapture({ prepare: async (page) => { … } })`), before the recording starts.
+- The recording follows one tab. Open links in the same tab, for example through a menu link rather than one that opens a new tab.
+
+## Timeline
+
+`capture/timeline.json`, all times in seconds from the first frame, all boxes in the viewport's CSS pixels:
+
+```json
+{
+  "version": 1,
+  "app": { "url": "…", "viewport": { "width": 1920, "height": 1080 }, "deviceScaleFactor": 2 },
+  "video": { "file": "capture/screen.mp4", "width": 3840, "height": 2160, "fps": 60, "duration": 34.1 },
+  "frames": [0, 0.017, 0.4],
+  "cuts": [[6.4, 7.48]],
+  "steps": [
+    {
+      "id": "log-in", "chapter": "log-in", "caption": "…", "start": 0.05, "end": 8.28,
+      "target": { "x": 825, "y": 255, "width": 270, "height": 176 },
+      "actions": [
+        { "type": "type", "start": 1.2, "end": 1.9, "box": {}, "boxEnd": {}, "label": "Username or Email Address", "text": "editor", "keys": [1.2, 1.29] },
+        { "type": "click", "start": 6.9, "end": 7.4, "t": 7.4, "at": [960, 410], "box": {}, "label": "Log In" }
+      ],
+      "shortcuts": [{ "t": 22.76, "keys": ["ControlOrMeta", "a"] }],
+      "cursor": [[0.05, 1190, 626], [0.47, 1101, 588]]
+    }
+  ]
+}
+```
+
+`frames` lists the screen-change times, which the stillness check uses. `cuts` are loading waits removed from the video. Each action's `label` (accessible name, label or text) lets `npm run check` warn when a caption's bold label does not match what was acted on.

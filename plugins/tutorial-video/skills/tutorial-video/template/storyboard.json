@@ -1,0 +1,35 @@
+{
+  "slug": "create-a-note",
+  "title": "Create a note",
+  "lang": "en",
+  "keyboard": "mac",
+  "intro": { "title": "Create a note", "subtitle": "Example app · Notes" },
+  "outro": { "title": "That's it", "subtitle": "Open Notes, choose New note, type, save." },
+  "chapters": [
+    {
+      "id": "sign-in",
+      "title": "Sign in",
+      "steps": [
+        { "id": "sign-in", "caption": "Enter your email and password, then choose **Sign in**.", "target_s": 6 },
+        { "id": "home", "caption": "This is your **Home** page.", "camera": "wide", "target_s": 2.5 }
+      ]
+    },
+    {
+      "id": "new-note",
+      "title": "Write a note",
+      "steps": [
+        { "id": "open-notes", "caption": "Choose **Notes**.", "target_s": 2.5 },
+        { "id": "new-note", "caption": "Choose **New note**.", "target_s": 2.5 },
+        { "id": "type-note", "caption": "Type your note.", "zoom": 1.6, "target_s": 3 },
+        { "id": "save-note", "caption": "Press the shortcut to save it.", "target_s": 3 }
+      ]
+    }
+  ],
+  "translations": {
+    "pl": {
+      "intro.title": "Utwórz notatkę",
+      "chapter:sign-in": "Zaloguj się",
+      "sign-in": "Wpisz e-mail i hasło, a potem wybierz **Sign in**."
+    }
+  }
+}

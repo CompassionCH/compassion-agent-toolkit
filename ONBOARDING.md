@@ -17,7 +17,8 @@ developer has chosen to stop.
 - `node --version` shows 22.13 or newer and `npm --version` runs. `find-docs`
   needs both (Node 22.13+), `agent-browser` both (Node 18+), `assisted-by`
   Node 18+ only, `ticket` `python3` with its `venv` module (on Debian
-  and Ubuntu, `python3-venv`). Older or missing: the developer installs Node.js the way
+  and Ubuntu, `python3-venv`), `tutorial-video` Node 20+ with `ffmpeg` (with
+  libx264) and ImageMagick 7's `magick` (Debian and Ubuntu ship 6). Older or missing: the developer installs Node.js the way
   their machine manages software; offer the usual options (distribution
   package, nvm, Homebrew on macOS) and let them choose. On Debian and Ubuntu,
   npm is a package of its own.
@@ -62,6 +63,8 @@ Show them the catalog and ask which they want:
 - **compassion-design**: Compassion's look for anything visual (colours,
   type, layout, website components, icons, logos, the licensed fonts); needs
   read access to its private repository (step 1)
+- **tutorial-video**: screen tutorial videos of a web app, captured from the
+  real app, with captions; in Compassion's look with compassion-design
 
 Tell them the trade-offs:
 
@@ -158,6 +161,9 @@ In the repository they work on, with Claude Code started there:
   page titles use in Compassion's design?" → the agent opens
   `compassion-design:compassion-design` and answers from the skill's
   references.
+- tutorial-video: "How would you make a one-minute tutorial of one form
+  in my local Odoo?" → the agent opens `tutorial-video:tutorial-video`,
+  starts with a storyboard to approve, and names its Odoo notes.
 
 Close with the three habits: read every diff as if a colleague wrote it; give
 Claude a way to check itself (a test, the browser, the Odoo log); one task per
