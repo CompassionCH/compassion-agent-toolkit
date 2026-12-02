@@ -28,10 +28,10 @@ await cap.finish();
 | `startCapture(options)` | Launches the browser, runs `prepare(page)` if given (on a blank page, before `url` opens: for cookies, routes, or a login that navigates by itself), opens `url`, starts recording. Options: `url` (required), `storyboard` (default `storyboard.json`), `viewport` (16:9 CSS px, default 1920×1080), `scale` (2), `hide` (CSS selectors hidden on every page and frame), `pace` (overrides below), `cursorStart` ({x, y}), `headless` (true). |
 | `step(id, fn)` | One storyboard step; `id` must exist in the storyboard. The camera frames the union of the elements acted on, or what `focus` names. Steps cannot nest. |
 | `click(target, opts)` | Moves along an eased, slightly arched path, dwells, clicks, then pauses. `navigates: true` waits for the new page and cuts the load. `until: locator` waits for that element (a single-page view), also cut. `position: {x, y}` clicks at that offset in the element. `pause` overrides the pause after the click. |
-| `type(target, text, opts)` | Clicks `target` (or types into the focused element when `target` is `null`), then types at about 12 characters a second with natural jitter. `secret: true` writes dots to the timeline instead of the text. The ring follows the field's box after typing, as text can reflow it. |
+| `type(target, text, opts)` | Clicks `target` (or types into the focused element when `target` is `null`), then types at the pace's speed with natural jitter. `secret: true` writes dots to the timeline instead of the text. The ring follows the field's box after typing, as text can reflow it. |
 | `press(keys, opts)` | Presses a shortcut such as `'ControlOrMeta+a'`; the video shows it as key badges unless `show: false`. Write a letter in lower case, as a real key sends it: `'ControlOrMeta+S'` sends a capital `S` that an app listening for `s` ignores. Badges show letters in capitals either way. |
-| `hover(target, opts)` | Moves to the element and dwells (`dwell`, default 0.6 s). |
-| `focus(target, opts)` | Frames the camera on an element without acting on it. `ring: true` also rings it, for a result to point at. |
+| `hover(target, opts)` | Moves to the element and dwells (`dwell`, from the pace). |
+| `focus(target, opts)` | Frames the camera on an element without acting on it. `ring: true` also puts the spotlight on it, for a result to point at. |
 | `scroll(target)` | Brings the pointer over the element's column, then wheels until the element sits near the top third: the wheel moves whatever is under the pointer, so a panel that scrolls on its own (an Odoo form, a sidebar) scrolls rather than the page. |
 | `wait(seconds)` | Holds while the screen shows something worth reading. |
 | `goto(url)` | Navigates by address, with the load cut. |
@@ -39,7 +39,7 @@ await cap.finish();
 
 A `target` is a CSS selector or a Playwright locator. Prefer role locators (`page.getByRole('button', { name: 'Save' })`). For elements inside an iframe, use `page.frameLocator(…).locator(…)`: boxes come back in page coordinates.
 
-**Pacing defaults**, overridable through `pace`: `charsPerSecond` 12, `leadIn` 0.4 s at the start of a step (the camera moves first, then the cursor), `beforeClick` 0.15 s, `afterClick` 0.8 s, `afterType` 0.5 s, `afterLoad` 0.8 s, `keepBeforeCut` 0.25 s of the old page after a navigating click, cursor moves of 0.35 to 0.9 s. Lowering `afterClick` below 0.6 s breaks the rhythm rule; the plan then adds a hold.
+**Pacing** follows the storyboard's `pace` ([storyboard](storyboard.md#pace)): `PACES.<pace>.capture` in `src/plan.js` overrides the brisk defaults in `capture/helper.mjs`, and `startCapture`'s `pace` option overrides both, for one capture that needs it. The brisk defaults: `charsPerSecond` 12, `leadIn` 0.4 s at the start of a step (the camera moves first, then the cursor), `beforeClick` 0.15 s, `afterClick` 0.8 s, `afterType` 0.5 s, `afterPress` 0.6 s, `afterLoad` 0.8 s, `dwell` 0.6 s on a hover, `keepBeforeCut` 0.25 s of the old page after a navigating click, cursor moves of 0.35 to 0.9 s. The relaxed pace types 7 characters a second, moves and pauses about 1.5 times as long, and shortens `leadIn` to 0.3 s, since the composition's read-first pause already lets the camera move first. When the capture pauses less after a click than the pace's hold, the plan adds a hold.
 
 ## Repeatable captures
 
@@ -76,4 +76,4 @@ A `target` is a CSS selector or a Playwright locator. Prefer role locators (`pag
 }
 ```
 
-`frames` lists the screen-change times, which the stillness check uses. `cuts` are loading waits removed from the video. Each action's `label` (accessible name, label or text) lets `npm run check` warn when a caption's bold label does not match what was acted on.
+`frames` lists the screen-change times, which the stillness check uses. `cuts` are loading waits removed from the video. Actions also include `scroll` (from `cap.scroll`, or the scroll that brings an element into view before acting on it) and `goto`, without a box: the plan rings an element during the read-first pause only when nothing moved the page before the step's first action. Each action's `label` (accessible name, label or text) lets `npm run check` warn when a caption's bold label does not match what was acted on.

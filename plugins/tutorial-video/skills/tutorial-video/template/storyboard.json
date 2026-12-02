@@ -3,6 +3,7 @@
   "title": "Create a note",
   "lang": "en",
   "keyboard": "mac",
+  "pace": "relaxed",
   "intro": { "title": "Create a note", "subtitle": "Example app · Notes" },
   "outro": { "title": "That's it", "subtitle": "Open Notes, choose New note, type, save." },
   "chapters": [
@@ -11,7 +12,7 @@
       "title": "Sign in",
       "steps": [
         { "id": "sign-in", "caption": "Enter your email and password, then choose **Sign in**.", "target_s": 6 },
-        { "id": "home", "caption": "This is your **Home** page.", "camera": "wide", "target_s": 2.5 }
+        { "id": "home", "caption": "This is your **Home** page.", "camera": "wide", "target_s": 4 }
       ]
     },
     {
@@ -19,9 +20,9 @@
       "title": "Write a note",
       "steps": [
         { "id": "open-notes", "caption": "Choose **Notes**.", "target_s": 2.5 },
-        { "id": "new-note", "caption": "Choose **New note**.", "target_s": 2.5 },
+        { "id": "new-note", "caption": "Choose **New note**.", "target_s": 3 },
         { "id": "type-note", "caption": "Type your note.", "zoom": 1.6, "target_s": 3 },
-        { "id": "save-note", "caption": "Press the shortcut to save it.", "target_s": 3 }
+        { "id": "save-note", "caption": "Press the shortcut to save it.", "target_s": 4.5 }
       ]
     }
   ],

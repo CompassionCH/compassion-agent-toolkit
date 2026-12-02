@@ -9,11 +9,12 @@ export const timeline = timelineJson as any;
 
 export type Brand = {
   appName: string;
-  colors: Record<'cardBackground' | 'cardText' | 'cardMuted' | 'stage' | 'accent' | 'emphasis' | 'captionBackground' | 'captionText' | 'captionMuted' | 'cursor', string> & { stageTo?: string; cardBackgroundTo?: string; ring?: string; ringOutline?: string };
+  colors: Record<'cardBackground' | 'cardText' | 'cardMuted' | 'stage' | 'accent' | 'emphasis' | 'captionBackground' | 'captionText' | 'captionMuted' | 'cursor', string> & { stageTo?: string; cardBackgroundTo?: string; ring?: string; ringOutline?: string; scrim?: string };
   thread?: [string, number][];
   font: { family: string; files: { url?: string; path?: string; weight?: string; style?: string; unicodeRange?: string }[] };
   logo?: { src: string; width: number } | null;
   caption?: { size?: number; width?: number; weight?: number; boldWeight?: number; opacity?: number };
+  highlight?: { dim?: number; width?: number; padding?: number; radius?: number; pulse?: boolean };
   layout?: { inset?: number; radius?: number; captionBand?: number; targetPadding?: number };
   camera?: { zoom?: number; duration?: number };
   timing?: { intro?: number; chapterCard?: number; outro?: number };

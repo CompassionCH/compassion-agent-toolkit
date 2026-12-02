@@ -12,20 +12,57 @@ export const RULES = {
   captionMinPx: 32,
   safeMargin: 0.05, // title-safe margin, share of each side
   contrastMin: 4.5, // WCAG AA, normal text
-  captionBase: 1, // seconds on screen: base + words / wordsPerSecond
-  wordsPerSecond: 3,
-  holdAfterClick: 0.6, // seconds between a click and the next camera move
   frozenMax: 2, // longest still stretch without a caption, seconds
   chapterMin: 60,
-  chapterMax: 90,
 };
+
+/**
+ * How fast the video goes, chosen per storyboard ("pace"). The composition
+ * reads the timing fields, the capture helper the `capture` ones.
+ * - relaxed (default): beginners and non-technical viewers. Each caption is
+ *   read before its action starts, captions stay up at about 130 words a
+ *   minute, and the cursor, typing and camera move slowly.
+ * - brisk: viewers who already know the app.
+ */
+export const PACES = {
+  relaxed: {
+    captionBase: 1.5, // seconds on screen: base + words / wordsPerSecond
+    wordsPerSecond: 2.2,
+    readFirst: 0.5, // share of a caption's reading time shown before its step acts
+    readFirstMax: 2.5, // seconds
+    holdAfterClick: 1.2, // seconds between a click and the next camera move
+    resultMin: 2.5, // seconds a ringed result (cap.focus with ring) stays on screen
+    camera: 1.2, // seconds per camera move
+    chapterMax: 120,
+    // leadIn stays short: the read-first lead already lets the camera move first.
+    capture: { charsPerSecond: 7, leadIn: 0.3, beforeClick: 0.45, afterClick: 1.3, afterType: 0.9, afterPress: 1, afterLoad: 1.2, dwell: 1, moveMin: 0.6, moveMax: 1.3, pxPerSecond: 1300, scroll: 1.3 },
+  },
+  brisk: {
+    captionBase: 1,
+    wordsPerSecond: 3,
+    readFirst: 0,
+    readFirstMax: 0,
+    holdAfterClick: 0.6,
+    resultMin: 1.5,
+    camera: 0.9,
+    chapterMax: 90,
+    capture: {},
+  },
+};
+
+/** The storyboard's pace, with its name. An unknown name throws. */
+export function paceOf(storyboard) {
+  const name = storyboard?.pace ?? 'relaxed';
+  if (typeof name !== 'string' || !Object.hasOwn(PACES, name)) throw new Error(`Unknown pace "${name}" in the storyboard: use ${Object.keys(PACES).join(' or ')}`);
+  return { name, ...PACES[name] };
+}
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, p) => a + (b - a) * p;
 
 export const plainText = (text) => (text ?? '').replace(/\*\*/g, '');
 export const wordCount = (text) => plainText(text).split(/\s+/).filter(Boolean).length;
-export const readingTime = (text) => (text ? RULES.captionBase + wordCount(text) / RULES.wordsPerSecond : 0);
+export const readingTime = (text, pace = PACES.relaxed) => (text ? pace.captionBase + wordCount(text) / pace.wordsPerSecond : 0);
 
 /** Split "Choose **Save**." into [{text:'Choose '},{text:'Save',bold:true},{text:'.'}]. */
 export function parseEmphasis(text) {
@@ -228,6 +265,24 @@ export function cursorAt(plan, t) {
   return { x: l[1], y: l[2] };
 }
 
+/**
+ * The highlight at output frame f: its run, the ring in use and the box
+ * (screen CSS px) the spotlight frames. Within a run the box glides from one
+ * ring's element to the next over `glide` seconds.
+ */
+export function highlightAt(plan, f, glide = 0.5) {
+  const run = plan.highlights.find((r) => f >= r.from && f < r.to);
+  if (!run) return null;
+  let i = 0;
+  for (let j = 0; j < run.rings.length; j++) if (run.rings[j].from <= f) i = j;
+  const ring = run.rings[i];
+  if (i === 0) return { run, ring, box: ring.box };
+  const a = run.rings[i - 1].box;
+  const b = ring.box;
+  const p = springProgress((f - ring.from) / plan.fps, glide);
+  return { run, ring, box: { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p), width: lerp(a.width, b.width, p), height: lerp(a.height, b.height, p) } };
+}
+
 // ---------------------------------------------------------------- build
 
 /**
@@ -236,9 +291,10 @@ export function cursorAt(plan, t) {
 export function buildPlan({ storyboard, timeline, brand, lang }) {
   const fps = RULES.fps;
   const tx = texts(storyboard, lang);
+  const pace = paceOf(storyboard);
   const geo = stageGeometry(brand, timeline.app.viewport);
   const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
-  const camDuration = brand.camera?.duration ?? 0.9;
+  const camDuration = brand.camera?.duration ?? pace.camera;
   const cuts = timeline.cuts ?? [];
   const byId = new Map(timeline.steps.map((s) => [s.id, s]));
 
@@ -259,6 +315,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     s.natural = ranges.reduce((n, [x, y]) => n + y - x, 0);
     s.caption = tx.caption(s.sb);
     s.hold = 0;
+    s.lead = 0;
   });
 
   // Output seconds after the step's first frame that source second t lands on.
@@ -282,18 +339,35 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     }
   }
 
+  // Read first: a caption that announces an action is on screen, on a still
+  // frame, for part of its reading time before its first action starts.
+  const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
+  const acts = (s) => s.cap.actions.some((a) => ACTS.includes(a.type));
+  for (const b of blocks) {
+    const s = b.steps.find(acts);
+    if (b.text && s) s.lead = Math.min(pace.readFirstMax, pace.readFirst * readingTime(b.text, pace));
+  }
+
   // Holds: a caption stays long enough to read; a click is followed by a
   // pause before the camera moves on.
   for (const b of blocks) {
-    const need = readingTime(b.text) + 0.3;
-    const have = b.steps.reduce((n, s) => n + s.natural, 0);
+    const need = readingTime(b.text, pace) + 0.3;
+    const have = b.steps.reduce((n, s) => n + s.lead + s.natural, 0);
     if (need > have) b.steps.at(-1).hold += need - have;
   }
   for (const s of flat) {
     const clicks = s.cap.actions.filter((a) => a.type === 'click').map((a) => a.t);
     if (!clicks.length) continue;
     const after = s.natural + s.hold - offsetIn(s, Math.max(...clicks));
-    if (after < RULES.holdAfterClick + 0.05) s.hold += RULES.holdAfterClick + 0.05 - after;
+    if (after < pace.holdAfterClick + 0.05) s.hold += pace.holdAfterClick + 0.05 - after;
+  }
+  // A ringed result is how the viewer knows it worked: it stays long enough to see.
+  for (const s of flat) {
+    for (const a of s.cap.actions) {
+      if (a.type !== 'focus' || !a.ring) continue;
+      const after = s.natural + s.hold - offsetIn(s, a.start);
+      if (after < pace.resultMin) s.hold += pace.resultMin - after;
+    }
   }
 
   // Lay out the output timeline in seconds, then snap to frames.
@@ -313,6 +387,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     }
     for (const s of c.steps) {
       s.outStart = t;
+      if (s.lead > 0) push({ kind: 'lead', step: s.sb.id, freezeAt: s.srcStart }, s.lead);
       for (const [x, y] of s.ranges) push({ kind: 'play', step: s.sb.id, src: x }, y - x);
       if (s.hold > 0) push({ kind: 'hold', step: s.sb.id, freezeAt: s.srcEnd - 1 / fps }, s.hold);
       s.outEnd = t;
@@ -330,6 +405,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     width: RULES.width,
     height: RULES.height,
     durationInFrames: F(t),
+    pace,
+    cameraDuration: camDuration,
     geo,
     viewport: timeline.app.viewport,
     video: timeline.video,
@@ -366,17 +443,31 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       }
     }
     // Rings: one per element in use; consecutive actions on one element merge.
+    // After a read-first lead, the ring of the step's first action shows
+    // during the lead: the viewer sees where to look before the cursor goes
+    // there. Only when the frozen frame already shows the element where its
+    // box says: not after a scroll, a page change or a loading cut. A ring on
+    // a result (focus) waits for the result, then stays to the step's end.
     const rings = [];
+    const first = s.cap.actions.find((a) => a.type !== 'focus');
+    const early = first && s.lead > 0 && ['click', 'type', 'hover'].includes(first.type) && !cuts.some(([x]) => x >= s.srcStart && x < first.start);
     for (const a of s.cap.actions) {
-      if (a.type === 'press' || !a.box) continue;
+      if (!a.box || !['click', 'type', 'hover', 'focus'].includes(a.type)) continue;
       if (a.type === 'focus' && !a.ring) continue;
       const box = a.boxEnd ?? a.box; // typing can reflow the field: ring its final box
-      const from = outputAt(base, a.start);
+      let from = outputAt(base, a.start);
+      if (a === first && early) from = Math.min(from, F(s.outStart + Math.min(s.lead / 2, 0.6)));
       const endSrc = a.end ?? s.cap.end;
-      const to = Math.min(outputAt(base, endSrc) + F(0.35), outputAt(base, lastCutStart(endSrc)), F(s.outEnd));
+      const to = a.type === 'focus'
+        ? Math.min(F(s.outEnd), outputAt(base, lastCutStart(a.start)))
+        : Math.min(outputAt(base, endSrc) + F(0.35), outputAt(base, lastCutStart(endSrc)), F(s.outEnd));
+      // The moment the action lands: the ring pulses until then.
+      const hit = a.type === 'click' ? outputAt(base, a.t) : a.type === 'type' ? outputAt(base, a.keys?.[0] ?? a.start) : null;
       const prev = rings.at(-1);
-      if (prev && JSON.stringify(prev.box) === JSON.stringify(box) && from - prev.to < F(0.6)) prev.to = Math.max(prev.to, to);
-      else rings.push({ box, from, to });
+      if (prev && JSON.stringify(prev.box) === JSON.stringify(box) && from - prev.to < F(0.6)) {
+        prev.to = Math.max(prev.to, to);
+        prev.hit ??= hit; // a hover, then a click on the same element: pulse until the click
+      } else rings.push({ box, from, to, hit });
     }
     return {
       id: s.sb.id,
@@ -392,6 +483,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       keys: s.cap.actions.filter((a) => a.type === 'type').flatMap((a) => a.keys.map((k) => outputAt(base, k))),
       shortcuts: (s.cap.shortcuts ?? []).map((k) => ({ f: outputAt(base, k.t), keys: k.keys })),
       hold: s.hold,
+      lead: s.lead,
       natural: s.natural,
       targetSeconds: s.sb.target_s,
     };
@@ -418,12 +510,31 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     if (!same) keys.push({ f: s.from, cam: s.cam, duration: camDuration, step: s.id });
     prev = s;
   }
+
+  // Highlight runs: rings of one chapter less than 2 s apart share one
+  // spotlight, which glides from element to element instead of dimming and
+  // undimming the screen at every step. A loading cut between two rings
+  // ends the run: the new page gets its own entrance.
+  const cutFrames = cuts.map(([a]) => outputAt(base, a));
+  const highlights = [];
+  let runChapter = -1;
+  for (const { r, chapter } of steps.flatMap((s) => s.rings.map((r) => ({ r, chapter: s.chapter }))).sort((a, b) => a.r.from - b.r.from)) {
+    const run = highlights.at(-1);
+    const last = run?.rings.at(-1);
+    const joined = run && chapter === runChapter && r.from - run.to < F(2) && !cutFrames.some((c) => c > last.from && c <= r.from);
+    if (joined) {
+      run.rings.push(r);
+      run.to = Math.max(run.to, r.to);
+    } else highlights.push({ from: r.from, to: r.to, rings: [r] });
+    runChapter = chapter;
+  }
   return {
     ...base,
     cards,
     chapters: outChapters,
     steps,
     captions,
+    highlights,
     cameraKeys: keys.sort((a, b) => a.f - b.f),
     clicks: steps.flatMap((s) => s.clicks),
     keys: steps.flatMap((s) => s.keys),

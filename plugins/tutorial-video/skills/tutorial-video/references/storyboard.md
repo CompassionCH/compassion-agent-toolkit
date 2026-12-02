@@ -10,6 +10,7 @@
   "title": "Change the home page title",
   "lang": "en",
   "keyboard": "mac",
+  "pace": "relaxed",
   "intro": { "title": "Change the home page title", "subtitle": "Example website · WordPress" },
   "outro": { "title": "That's it", "subtitle": "Log in, open the page, change the text, choose Save." },
   "chapters": [
@@ -32,10 +33,11 @@
 | `slug` | Output file name: `out/<slug>.mp4`. |
 | `lang` | Language of the captions written here. |
 | `keyboard` | `mac` or `windows`: how key badges name modifiers (`⌘ cmd` or `Ctrl`). Match the viewers' computers. |
+| `pace` | `relaxed` (default) or `brisk`, from who watches. See [Pace](#pace). |
 | `intro`, `outro` | Card texts. |
 | `chapters[].id`, `steps[].id` | Stable ids: `cap.step(id)` and translations refer to them. |
 | `steps[].caption` | One idea. `**Label**` marks a UI label, shown in the emphasis colour and as `<b>` in the `.srt`. An empty caption is allowed for a short moving step. |
-| `steps[].target_s` | Planned seconds for the human to review. The video gives each step the longer of what the capture took and what its caption needs; `npm run check` warns when the caption needs more than planned. |
+| `steps[].target_s` | Planned seconds for the human to review, an estimate. The video gives each step what the capture takes (plus its read-first pause), held until its caption is read; `npm run check` warns when the caption needs more than planned. |
 | `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
 | `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
 
@@ -43,13 +45,24 @@
 
 - Give one idea per caption, in the imperative for an action ("Choose **Save**.") and as a plain statement for a result ("The home page shows the new title.").
 - Write a UI label exactly as it appears on screen, in bold, even inside a sentence in another language.
-- Keep a caption under about twelve words. A caption is on screen for 1 s plus 1 s per three words, so every word slows the video.
+- Keep a caption under about twelve words. A caption stays on screen for its reading time (see [Pace](#pace)), so every word slows the video.
 - Name the place before the control when the screen is busy: "In the left menu, choose **Pages**."
 - Use one verb per kind of action: *choose* a button, link or menu item; *click* a place in the content; *type* text; *press* keys.
 - When two things on screen could match a word, name the one meant: "the main heading", not "the title", on a page that also shows its own title.
 - Start where the viewer starts: the first caption names the address of the first screen.
-- After an action that saves or sends, give the app's confirmation its own step, framed and ringed (`cap.focus(…, { ring: true })`): it is how the viewer knows it worked.
-- A chapter covers one task, for 60 to 90 seconds. Split a longer task; merge chapters that are too short.
+- After an action that saves or sends, give the app's confirmation its own step, framed and ringed (`cap.focus(…, { ring: true })`): it is how the viewer knows it worked. The video keeps a ringed result on screen to the end of its step, for at least 2.5 s at the relaxed pace (1.5 s brisk).
+- A chapter covers one task, for 60 to 120 seconds at the relaxed pace (60 to 90 at the brisk pace). Split a longer task; merge chapters that are too short.
+
+## Pace
+
+The pace is set once per video, from who watches. It drives both the capture (cursor speed, typing, pauses) and the composition (reading times, holds, camera moves), so a change of pace needs a new capture.
+
+| Pace | For | Composition | Capture |
+| --- | --- | --- | --- |
+| `relaxed` (default) | beginners and non-technical viewers, and whenever the audience is unknown | Read first: a caption that announces an action is on screen, on a still frame, for half its reading time (2.5 s at most) before the cursor sets off, and the spotlight shows where to look. Captions read at about 130 words a minute (1.5 s + 1 s per 2.2 words). 1.2 s after each click; 1.2 s camera moves. | 7 characters a second; slower cursor; longer pauses before and after each click |
+| `brisk` | viewers who already know the app | No read-first pause. 1 s + 1 s per three words; 0.6 s after each click; 0.9 s camera moves. | 12 characters a second |
+
+The numbers live in `PACES` in `src/plan.js`. A relaxed video runs about 1.5 times as long as a brisk one: plan chapters of 60 to 120 seconds.
 
 ## Showing cause and effect
 
