@@ -84,6 +84,37 @@ export const Highlight: React.FC<{ plan: Plan }> = ({ plan }) => {
           opacity: shown,
         }}
       />
+      {h.ring.label ? <Label text={h.ring.label} r={r} opacity={shown * springIn(frame, h.ring.from, fps, 0.4)} /> : null}
     </>
+  );
+};
+
+/**
+ * The step's label in a pill above the ring (below when there is no room):
+ * the element's name, or where a value comes from ("From: Website › Banner
+ * text"), so the viewer reads what the ring points at.
+ */
+const Label: React.FC<{ text: string; r: { x: number; y: number; w: number; h: number }; opacity: number }> = ({ text, r, opacity }) => {
+  const style = brand.highlight ?? {};
+  const width = text.length * 17 + 48; // about 17 px per character at 30 px
+  const above = r.y > 110;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: Math.max(24, Math.min(r.x, RULES.width - 24 - width)),
+        top: above ? r.y - 66 : r.y + r.h + 18,
+        background: style.label ?? brand.colors.accent,
+        color: style.labelText ?? brand.colors.captionText,
+        fontWeight: 600,
+        fontSize: 30,
+        padding: '6px 22px',
+        borderRadius: 999,
+        whiteSpace: 'nowrap',
+        opacity,
+      }}
+    >
+      {text}
+    </div>
   );
 };

@@ -37,12 +37,34 @@ const TitleCard: React.FC<{ card: Card; frame: number; fps: number }> = ({ card,
       ) : (
         <div style={{ fontSize: 34, fontWeight: 700, marginBottom: 56, ...lift(inT(0)) }}>{brand.appName}</div>
       )}
-      <div style={{ fontSize: 92, fontWeight: 700, lineHeight: 1.1, ...lift(inT(0.12)) }}>{card.title}</div>
+      <div style={{ fontSize: brand.cards?.titleSize ?? 92, fontWeight: 700, lineHeight: 1.15, whiteSpace: 'pre-line', ...lift(inT(0.12)) }}>{card.title}</div>
       <div style={lift(inT(0.2))}>
         <Bar progress={inT(0.25)} />
       </div>
       {card.subtitle ? <div style={{ fontSize: 40, fontWeight: 500, marginTop: 30, color: c.cardMuted, ...lift(inT(0.3)) }}>{card.subtitle}</div> : null}
+      {card.items?.length ? <Items items={card.items} frame={frame} from={card.from} fps={fps} /> : null}
     </AbsoluteFill>
+  );
+};
+
+/** The outro's checklist: one line per item, each ticked in turn. */
+const Items: React.FC<{ items: string[]; frame: number; from: number; fps: number }> = ({ items, frame, from, fps }) => {
+  const c = brand.colors;
+  return (
+    <div style={{ marginTop: 56, display: 'flex', flexDirection: 'column', gap: 26, textAlign: 'left' }}>
+      {items.map((it, i) => {
+        const p = springIn(frame, from + (0.6 + i * 0.35) * fps, fps, 0.5);
+        return (
+          <div key={it} style={{ display: 'flex', alignItems: 'center', gap: 26, opacity: p, transform: `translateX(${(1 - p) * 40}px)` }}>
+            <svg width={44} height={44} viewBox="0 0 24 24" style={{ flex: 'none' }}>
+              <circle cx={12} cy={12} r={11} fill={c.accent} />
+              <path d="M7 12.5 L10.5 16 L17 9" stroke={c.cardText} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <div style={{ fontSize: 38, fontWeight: 500 }}>{it}</div>
+          </div>
+        );
+      })}
+    </div>
   );
 };
 
@@ -78,11 +100,11 @@ export const Cards: React.FC<{ plan: Plan }> = ({ plan }) => {
   const card = plan.cards.find((k) => frame >= k.from && frame < k.to)!;
   const c = brand.colors;
   // A slow push-in keeps a card alive while it is read: never a frozen frame.
-  const drift = interpolate(frame, [card.from, card.to], [1, 1.035], { easing: Easing.inOut(Easing.quad), extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const drift = interpolate(frame, [card.from, card.to], [1, brand.cards?.drift ?? 1.035], { easing: Easing.inOut(Easing.quad), extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   return (
     <AbsoluteFill style={{ opacity: bg }}>
       <AbsoluteFill style={{ background: `radial-gradient(120% 120% at 50% 0%, ${c.cardBackground}, ${c.cardBackgroundTo ?? c.cardBackground})` }} />
-      <Thread progress={springIn(frame, run.from, fps, 0.8)} edge="bottom" />
+      <Thread progress={springIn(frame, run.from, fps, 0.8)} edge={brand.cards?.thread ?? 'bottom'} />
       <AbsoluteFill style={{ scale: String(drift) }}>
         {card.kind === 'chapter' ? <ChapterCard card={card} frame={frame} fps={fps} /> : <TitleCard card={card} frame={frame} fps={fps} />}
       </AbsoluteFill>

@@ -233,3 +233,19 @@ test('brand fonts by path are served from a linked folder, one per source folder
   assert.deepEqual(fontDirs(b), ['/x/fonts', '../y']);
   assert.deepEqual(fontUrls(b), ['fonts/a.woff2', 'fonts/external/0/R.woff2', 'fonts/external/0/B.woff2', 'fonts/external/1/I.woff2']);
 });
+
+test("a step's label goes on its last ring, translated; the outro's items reach its card", () => {
+  const sb = {
+    ...storyboard,
+    outro: { title: 'Done', items: ['One', 'Two'] },
+    chapters: storyboard.chapters.map((c) => ({ ...c, steps: c.steps.map((s) => (s.id === 's1' ? { ...s, label: 'Toolbar › Save' } : s)) })),
+    translations: { pl: { 'label:s1': 'Pasek › Zapisz', 'outro.items': ['Jeden'] } },
+  };
+  const p = buildPlan({ storyboard: sb, timeline, brand });
+  assert.equal(p.steps.find((s) => s.id === 's1').rings.at(-1).label, 'Toolbar › Save');
+  assert.equal(p.steps.find((s) => s.id === 's3').rings.at(-1).label, undefined);
+  assert.deepEqual(p.cards.at(-1).items, ['One', 'Two']);
+  const pl = buildPlan({ storyboard: sb, timeline, brand, lang: 'pl' });
+  assert.equal(pl.steps.find((s) => s.id === 's1').rings.at(-1).label, 'Pasek › Zapisz');
+  assert.deepEqual(pl.cards.at(-1).items, ['Jeden']);
+});

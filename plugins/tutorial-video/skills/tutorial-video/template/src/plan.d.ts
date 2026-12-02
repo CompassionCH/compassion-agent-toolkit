@@ -7,9 +7,9 @@ export type Camera = { z: number; cx: number; cy: number };
 export type Geometry = { k: number; sw: number; sh: number; ox: number; oy: number };
 
 export type Piece = { kind: string; step?: string; chapter?: number; from: number; duration: number; src: number; freeze: boolean };
-export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; index?: number };
+export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; items?: string[]; index?: number };
 export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
-export type Ring = { box: Box; from: number; to: number; hit: number | null };
+export type Ring = { box: Box; from: number; to: number; hit: number | null; label?: string };
 export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
 export type Shortcut = { f: number; keys: string[] };
