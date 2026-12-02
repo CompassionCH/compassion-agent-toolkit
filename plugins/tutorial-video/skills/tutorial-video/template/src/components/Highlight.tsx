@@ -1,42 +1,89 @@
 import { useCurrentFrame } from 'remotion';
 import { brand } from '../data';
-import { boxToStage, cameraAt, projectBox } from '../plan.js';
+import { boxToStage, cameraAt, highlightAt, projectBox, RULES } from '../plan.js';
 import type { Plan } from '../Tutorial';
 import { alpha, springIn, visibility } from './motion';
 
-/** A ring around the element in use, from the cursor's approach until just after the action. */
+const PULSE = 1.1; // seconds per pulse
+
+/**
+ * A spotlight on the element in use: the rest of the screen dims, a ring
+ * closes onto the element, pulses until the action lands, then glides to
+ * the next element of the same run. The ring is an annotation, not app UI:
+ * a thick brand band edged with dark lines, never mistaken for the app's
+ * own focus outline, and readable on a light or a dark screen.
+ */
 export const Highlight: React.FC<{ plan: Plan }> = ({ plan }) => {
   const frame = useCurrentFrame();
-  const cam = cameraAt(plan, frame);
-  // An annotation, not app UI: a brand band between two dark lines reads on any screen
-  // and is never mistaken for the app's own focus or selection outline.
+  const { fps } = plan;
+  const h = highlightAt(plan, frame);
+  if (!h) return null;
+  const style = brand.highlight ?? {};
+  const dim = style.dim ?? 0.5;
+  const width = style.width ?? 5;
   const ring = brand.colors.ring ?? brand.colors.emphasis;
   const line = brand.colors.ringOutline ?? brand.colors.captionBackground;
-  const rings = plan.steps.flatMap((s) => s.rings).filter((r) => frame >= r.from && frame < r.to);
+  const scrim = brand.colors.scrim ?? '#000000';
+
+  const shown = visibility(frame, h.run.from, h.run.to, fps, 0.4, 0.35);
+  // The ring starts wide and closes onto the element as the run begins.
+  const close = 1 - springIn(frame, h.run.from, fps, 0.55);
+  const pad = (style.padding ?? 10) + 28 * close;
+  const b = projectBox(cameraAt(plan, frame), boxToStage(plan.geo, h.box));
+  const r = { x: b.x - pad, y: b.y - pad, w: b.width + 2 * pad, h: b.height + 2 * pad };
+  const radius = Math.min(style.radius ?? 14, r.h / 2);
+
+  // Pulse until the action lands (a click, the first key), or twice for a
+  // ring that only points at a result.
+  const until = h.ring.hit ?? h.ring.from + Math.round(2 * PULSE * fps);
+  const t = (frame - h.ring.from) / fps;
+  const e = (t % PULSE) / PULSE;
+  const out = 1 - (1 - e) ** 3;
+  const pulse = style.pulse !== false && frame < until && t >= 0 ? (1 - e) * 0.85 : 0;
+  const grow = 6 + 30 * out;
+
   return (
     <>
-      {rings.map((r, i) => {
-        const b = projectBox(cam, boxToStage(plan.geo, r.box));
-        const o = visibility(frame, r.from, r.to, plan.fps, 0.3, 0.25);
-        const grow = 1 - springIn(frame, r.from, plan.fps, 0.4);
-        const pad = 12 + 12 * grow;
-        return (
-          <div
-            key={i}
-            style={{
-              position: 'absolute',
-              left: b.x - pad,
-              top: b.y - pad,
-              width: b.width + 2 * pad,
-              height: b.height + 2 * pad,
-              borderRadius: 14,
-              border: `5px solid ${ring}`,
-              boxShadow: `0 0 0 2px ${line}, inset 0 0 0 2px ${line}, 0 8px 24px ${alpha(line, 0.35)}`,
-              opacity: o,
-            }}
-          />
-        );
-      })}
+      {dim > 0 ? (
+        <svg width={RULES.width} height={RULES.height} style={{ position: 'absolute', left: 0, top: 0, opacity: shown }}>
+          <defs>
+            <mask id="spotlight">
+              <rect width={RULES.width} height={RULES.height} fill="white" />
+              <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={radius} fill="black" />
+            </mask>
+          </defs>
+          <rect width={RULES.width} height={RULES.height} fill={scrim} fillOpacity={dim} mask="url(#spotlight)" />
+        </svg>
+      ) : null}
+      {pulse > 0 ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: r.x - grow,
+            top: r.y - grow,
+            width: r.w + 2 * grow,
+            height: r.h + 2 * grow,
+            boxSizing: 'border-box',
+            borderRadius: radius + grow,
+            border: `3px solid ${ring}`,
+            opacity: pulse * shown,
+          }}
+        />
+      ) : null}
+      <div
+        style={{
+          position: 'absolute',
+          left: r.x - width,
+          top: r.y - width,
+          width: r.w + 2 * width,
+          height: r.h + 2 * width,
+          boxSizing: 'border-box',
+          borderRadius: radius + width,
+          border: `${width}px solid ${ring}`,
+          boxShadow: `0 0 0 1.5px ${line}, inset 0 0 0 1.5px ${line}, 0 0 26px ${alpha(ring, 0.55)}`,
+          opacity: shown,
+        }}
+      />
     </>
   );
 };

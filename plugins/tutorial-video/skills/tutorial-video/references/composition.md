@@ -6,9 +6,10 @@ The Remotion project in the template. For Remotion's own API, read the agent ski
 
 `src/plan.js` is pure JavaScript, shared by the composition and by every script, so what the scripts check is what renders. `buildPlan({storyboard, timeline, brand, lang})` returns frames, never seconds. Its shape is typed in `src/plan.d.ts`.
 
-- **Time.** Each step plays its source range, minus the capture's cuts, then holds its last frame as long as its caption needs and as long as the 0.6 s after-click rule needs. Cards are inserted between chapters. `pieces` is the resulting list of played and frozen ranges; `sourceAt(plan, f)` and `outputAt(plan, t)` map between output frames and capture seconds.
-- **Camera.** `cameraFor` picks each step's zoom: the brand's preference, lowered until the target fits the area left above the caption panel, kept between 1 and 2. It centres the target in that area and keeps a close-up inside the captured screen. When the target would sit under the bottom caption, that step's caption moves to the top. `cameraAt(plan, f)` springs between steps' framings over `camera.duration`, critically damped, with no linear segment. A long pan between two close-ups pulls back a little mid-way. The camera returns to a wide shot behind each chapter card.
+- **Time.** At the relaxed pace, the first step of each caption that acts starts with a read-first **lead**: its first frame, frozen while the caption is read and the camera moves, with the spotlight already on the element. Each step then plays its source range, minus the capture's cuts, and holds its last frame as long as its caption needs and as long as the pace's after-click hold needs. Cards are inserted between chapters. `pieces` is the resulting list of played and frozen ranges; `sourceAt(plan, f)` and `outputAt(plan, t)` map between output frames and capture seconds.
+- **Camera.** `cameraFor` picks each step's zoom: the brand's preference, lowered until the target fits the area left above the caption panel, kept between 1 and 2. It centres the target in that area and keeps a close-up inside the captured screen. When the target would sit under the bottom caption, that step's caption moves to the top. `cameraAt(plan, f)` springs between steps' framings over `plan.cameraDuration` (the pace's, unless `brand.json` sets `camera.duration`), critically damped, with no linear segment. A long pan between two close-ups pulls back a little mid-way. The camera returns to a wide shot behind each chapter card.
 - **Captions.** Consecutive steps with the same text form one caption. Captions of one chapter share one panel, whose text cross-fades.
+- **Highlights.** Each element acted on gets a ring, from the cursor's approach until just after the action; `hit` is the frame the action lands. The ring of a step's first action starts during the lead instead, unless a scroll, a page change or a loading cut comes first (the frozen frame would not show the element there). A ringed result stays to the end of its step, held for at least the pace's `resultMin`. Rings of one chapter less than 2 s apart, with no loading cut between them, form one run in `plan.highlights`, and `highlightAt(plan, f)` glides the spotlight from one element to the next within a run.
 
 ## Components
 
@@ -17,7 +18,7 @@ Layers, bottom to top:
 | Component | Draws |
 | --- | --- |
 | `ScreenClip` | the stage background and the captured screen (inset, rounded, shadowed), under the camera transform; one `<Video>` per piece, frozen pieces inside `<Freeze>` |
-| `Highlight` | a ring around the element in use, from the cursor's approach until just after the action |
+| `Highlight` | the spotlight: the rest of the screen dims, a thick ring closes onto the element in use, pulses until the action lands, then glides to the next element of the run |
 | `Cursor` | the pointer along the recorded path, scaled with zoom, pressed and rippling on each click |
 | `Captions` | the lower third: chapter number and title, the chapter progress segments (`Progress`), then the caption |
 | `KeyBadges` | keycaps for each `press`, above the caption, pressed down on the key frame |
@@ -37,7 +38,8 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `colors.cardText`, `cardMuted` | Card title and subtitle. |
 | `colors.stage`, `stageTo` | Background around the inset screen, a gradient. |
 | `colors.accent` | Accent for components a project adds. |
-| `colors.ring`, `ringOutline` | The highlight ring and click ripple: a band of `ring` between two `ringOutline` lines, so the ring reads on any screen and never passes for the app's own focus outline. They default to `emphasis` and `captionBackground`. |
+| `colors.ring`, `ringOutline` | The highlight ring and click ripple: a band of `ring` between two `ringOutline` lines, with a soft glow, so the ring reads on any screen and never passes for the app's own focus outline. They default to `emphasis` and `captionBackground`. |
+| `colors.scrim` | The colour that dims the screen around the spotlight; defaults to black. A dark brand colour keeps the dimmed screen in the brand. |
 | `colors.emphasis` | Bold UI labels, chapter numbers, the bar under titles, progress fill. |
 | `colors.captionBackground`, `captionText`, `captionMuted` | Caption panel, its text, its chapter label. |
 | `colors.cursor` | Pointer fill. |
@@ -45,8 +47,9 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `font.family`, `font.files` | Each file is `{url}` (under `public/`) or `{path}` (anywhere on disk, absolute or relative to the project), with `weight`, `style` and `unicodeRange`; loaded with `@remotion/fonts`. A variable font takes `"weight": "100 900"`. Licensed brand fonts use `path`: `npm run setup` links their folder as `public/fonts/external/<n>`, ignored by git, and nothing is copied. Remotion's server follows a linked folder but refuses a linked file. |
 | `logo` | `{src, width}` under `public/`, for the cards; a light logo on dark cards. |
 | `caption` | `size` (px, at least 32), `width` (panel px), `weight`, `boldWeight`, `opacity` (panel). |
+| `highlight` | `dim` (scrim opacity, 0 to 0.7; 0 keeps the ring without dimming), `width` (ring px), `padding` (px between element and ring), `radius`, `pulse` (false stops the pulse). |
 | `layout` | `inset` (share of the width around the screen at zoom 1; 0 for full-bleed), `radius`, `captionBand` (px kept clear of targets), `targetPadding`. |
-| `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move). |
+| `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move; leave it out to follow the storyboard's pace). |
 | `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. |
 | `sound` | `click`, `key`: volumes, 0 to 1. |
 

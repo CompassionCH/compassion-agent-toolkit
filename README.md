@@ -21,7 +21,7 @@ screen tutorial videos. Two layers:
 | `odoo-rules` | The Odoo rules on top of `code-rules`: access rights, side effects in transactions, translations. Installs `code-rules` too |
 | `translation-glossary` | Compassion's agreed words in each language (sponsorship, gifts, donations, form of address), for translating or writing interface text, letters, emails, newsletters and web copy. Also in the Claude desktop app, see [below](#translation-glossary-in-the-claude-desktop-app) |
 | `compassion-design` | Compassion's look for anything visual (websites, MyCompassion pages, emails, documents): colours, type, layout, every website component, icons, pictograms, logos and the licensed fonts. **Its repository is private**, see [below](#using-compassion-design) |
-| `tutorial-video` | Screen tutorial videos of any web app, captured from the real app: a camera that follows each step, a cursor, a ring on the element in use, captions and soft UI sounds. Re-capture after a UI change, or translate the captions, without rewriting the video. In Compassion's look on Compassion work, with `compassion-design` |
+| `tutorial-video` | Screen tutorial videos of any web app, captured from the real app: a camera that follows each step, a cursor, a spotlight on the element in use, captions and soft UI sounds, at a pace beginners can follow. Re-capture after a UI change, or translate the captions, without rewriting the video. In Compassion's look on Compassion work, with `compassion-design` |
 
 The catalog is a common floor, not anyone's personal setup.
 

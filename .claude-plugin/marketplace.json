@@ -56,7 +56,7 @@
     {
       "name": "tutorial-video",
       "source": "./plugins/tutorial-video",
-      "description": "Screen tutorial videos of a web app, captured from the real app: camera, cursor, rings and captions. In Compassion's look on Compassion work."
+      "description": "Screen tutorial videos of a web app, captured from the real app: camera, cursor, spotlight and captions, at a pace beginners can follow. In Compassion's look on Compassion work."
     }
   ]
 }

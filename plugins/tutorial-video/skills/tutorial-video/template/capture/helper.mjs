@@ -5,19 +5,25 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { paceOf } from '../src/plan.js';
 
+// The brisk pace. The storyboard's pace (PACES in src/plan.js) overrides it,
+// and startCapture's `pace` option overrides both.
 const DEFAULT_PACE = {
   charsPerSecond: 12, // typing speed
   jitter: 0.3, // ± share of each key interval
   leadIn: 0.4, // pause at the start of a step, so the camera moves before the cursor
   beforeClick: 0.15, // dwell on the target before pressing
-  afterClick: 0.8, // pause after a click (the composition needs at least 0.6 s)
+  afterClick: 0.8, // pause after a click (the composition adds a hold when the pace needs more)
   afterType: 0.5, // pause after the last key
+  afterPress: 0.6, // pause after a shortcut
   afterLoad: 0.8, // pause once a page or view has loaded
   keepBeforeCut: 0.25, // seconds of the old screen kept after a navigating click
   moveMin: 0.35, // shortest cursor move, seconds
   moveMax: 0.9, // longest cursor move, seconds
   pxPerSecond: 2200, // cursor speed between the two
+  dwell: 0.6, // hover: time on the element
+  scroll: 0.9, // seconds of wheeling
 };
 
 const sleep = (s) => new Promise((r) => setTimeout(r, Math.max(0, s * 1000)));
@@ -68,8 +74,8 @@ export async function startCapture(o) {
     video: 'public/capture/screen.mp4',
     ...o,
   };
-  const pace = { ...DEFAULT_PACE, ...(o.pace ?? {}) };
   const storyboard = JSON.parse(await fs.readFile(opts.storyboard, 'utf8'));
+  const pace = { ...DEFAULT_PACE, ...paceOf(storyboard).capture, ...(o.pace ?? {}) };
   const known = new Map();
   for (const ch of storyboard.chapters) for (const s of ch.steps) known.set(s.id, { ...s, chapter: ch.id });
 
@@ -148,8 +154,13 @@ export async function startCapture(o) {
   async function boxOf(target) {
     const loc = locate(target);
     await loc.waitFor({ state: 'visible' });
+    // Record a scroll that brings the element into view: the plan must not
+    // ring the element on a frame from before it moved.
+    const before = await loc.boundingBox();
+    const scrolledAt = now();
     await loc.scrollIntoViewIfNeeded();
     const box = await loc.boundingBox();
+    if (current && before && box && Math.hypot(box.x - before.x, box.y - before.y) > 1) current.actions.push({ type: 'scroll', start: round(scrolledAt), end: round(now()) });
     if (!box) throw new Error(`No box for ${loc}`);
     const label = await loc
       .evaluate((el) => [...new Set([el.getAttribute('aria-label'), el.labels?.[0]?.innerText, /^(submit|button|reset)$/.test(el.type) && el.value, el.innerText, el.getAttribute('placeholder'), el.getAttribute('title')].filter(Boolean).map((t) => t.trim()))].join(' | '))
@@ -232,7 +243,7 @@ export async function startCapture(o) {
       lastBox = box;
     },
 
-    async hover(target, { position, dwell = 0.6 } = {}) {
+    async hover(target, { position, dwell = pace.dwell } = {}) {
       const s = need();
       const start = now();
       const { box, label } = await boxOf(target);
@@ -268,7 +279,7 @@ export async function startCapture(o) {
     },
 
     /**
-     * Type at about 12 characters a second. With a target, click it first.
+     * Type at the pace's speed (12 characters a second brisk, 7 relaxed). With a target, click it first.
      * secret: the timeline records dots instead of the text.
      */
     async type(target, text, { secret = false, cps = pace.charsPerSecond, position } = {}) {
@@ -307,7 +318,7 @@ export async function startCapture(o) {
     },
 
     /** Press a shortcut, e.g. 'ControlOrMeta+a' (letters in lower case); the video shows key badges unless show is false. */
-    async press(keys, { show = true, pause = 0.6 } = {}) {
+    async press(keys, { show = true, pause = pace.afterPress } = {}) {
       const s = need();
       await sleep(0.2);
       const t = now();
@@ -318,8 +329,9 @@ export async function startCapture(o) {
     },
 
     /** Scroll the page with the wheel until `target` sits near the top third. */
-    async scroll(target, { duration = 0.9 } = {}) {
-      need();
+    async scroll(target, { duration = pace.scroll } = {}) {
+      const s = need();
+      const began = now();
       const loc = locate(target);
       await loc.waitFor({ state: 'attached' });
       const box = await loc.boundingBox();
@@ -341,6 +353,7 @@ export async function startCapture(o) {
         await page.mouse.wheel(0, want - done);
         done = want;
       }
+      s.actions.push({ type: 'scroll', start: round(began), end: round(now()) });
       await sleep(0.4);
     },
 
@@ -351,9 +364,10 @@ export async function startCapture(o) {
 
     /** Navigate by address; the load is cut from the video. */
     async goto(url) {
-      need();
+      const s = need();
       const at = now();
       await page.goto(url, { waitUntil: 'load' });
+      s.actions.push({ type: 'goto', start: round(at), end: round(now()) });
       await settle({ navigates: true, clickAt: at });
     },
 

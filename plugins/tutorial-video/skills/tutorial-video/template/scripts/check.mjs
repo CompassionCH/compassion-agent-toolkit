@@ -2,16 +2,22 @@
 // the composition renders (after capture). Exit 1 on any ERROR.
 // Flags: --lang=xx checks that language's captions.
 import fs from 'node:fs';
-import { boxToStage, cameraAt, captionBandRect, fontUrls, outputAt, plainText, projectBox, readingTime, RULES } from '../src/plan.js';
+import { boxToStage, cameraAt, captionBandRect, fontUrls, outputAt, paceOf, PACES, plainText, projectBox, readingTime, RULES } from '../src/plan.js';
 import { flag, load } from './lib.mjs';
 
 const lang = flag('lang');
-const { storyboard, brand, timeline, plan } = load(lang);
 const errors = [];
 const warns = [];
 const err = (rule, msg) => errors.push(`ERROR [${rule}] ${msg}`);
 const warn = (rule, msg) => warns.push(`WARN  [${rule}] ${msg}`);
 const s2 = (n) => n.toFixed(2);
+const sb = JSON.parse(fs.readFileSync('storyboard.json', 'utf8'));
+if (sb.pace != null && (typeof sb.pace !== 'string' || !Object.hasOwn(PACES, sb.pace))) {
+  console.log(`ERROR [pace] the storyboard's pace "${sb.pace}" is unknown: use ${Object.keys(PACES).join(' or ')}`);
+  process.exit(1);
+}
+const { storyboard, brand, timeline, plan } = load(lang);
+const pace = paceOf(storyboard);
 
 // ------------------------------------------------------------ storyboard
 if (lang && lang !== storyboard.lang && !storyboard.translations?.[lang]) err('captions', `no translations.${lang} in the storyboard: the video would stay in ${storyboard.lang}`);
@@ -23,11 +29,11 @@ for (const c of storyboard.chapters) {
     ids.add(s.id);
     const caption = (lang && lang !== storyboard.lang ? storyboard.translations?.[lang]?.[s.id] : null) ?? s.caption;
     if (!caption) warn('captions', `step "${s.id}" has no caption: keep it short and moving`);
-    if (s.target_s && readingTime(caption) > s.target_s + 0.01) warn('captions', `step "${s.id}": its caption needs ${s2(readingTime(caption))} s, the storyboard plans ${s.target_s} s`);
+    if (s.target_s && readingTime(caption, pace) > s.target_s + 0.01) warn('captions', `step "${s.id}": its caption needs ${s2(readingTime(caption, pace))} s at the ${pace.name} pace, the storyboard plans ${s.target_s} s`);
     if (caption && /\*\*[^*]*$|^[^*]*\*\*[^*]*$/.test(caption.replace(/\*\*[^*]+\*\*/g, ''))) err('captions', `step "${s.id}": unbalanced ** in "${caption}"`);
     target += s.target_s ?? 0;
   }
-  if (target && (target < RULES.chapterMin || target > RULES.chapterMax)) warn('pace', `chapter "${c.id}" is planned at ${s2(target)} s; aim for ${RULES.chapterMin}–${RULES.chapterMax} s`);
+  if (target && (target < RULES.chapterMin || target > pace.chapterMax)) warn('pace', `chapter "${c.id}" is planned at ${s2(target)} s; aim for ${RULES.chapterMin}–${pace.chapterMax} s`);
 }
 for (const [l, t] of Object.entries(storyboard.translations ?? {})) {
   for (const id of ids) if (!(id in t)) warn('captions', `translation "${l}" has no caption for step "${id}"`);
@@ -68,6 +74,8 @@ brand.font.files.forEach((f, i) => {
   if (f.path && !fs.existsSync(f.path)) err('brand', `font file ${f.path} is missing`);
   else if (!fs.existsSync(`public/${urls[i]}`)) err('brand', `public/${urls[i]} is missing: run npm run setup`);
 });
+const dim = brand.highlight?.dim ?? 0.5;
+if (dim < 0 || dim > 0.7) err('brand', `highlight.dim ${dim} is outside 0–0.7: above 0.7 the viewer loses where the element sits on the screen`);
 if (brand.logo && !fs.existsSync(`public/${brand.logo.src}`)) err('brand', `logo public/${brand.logo.src} is missing`);
 for (const f of ['click.wav', 'key-1.wav', 'key-2.wav', 'key-3.wav']) if (!fs.existsSync(`public/sfx/${f}`)) err('audio', `public/sfx/${f} is missing (npm run setup)`);
 
@@ -101,7 +109,7 @@ if (!plan) {
   if (sourcePxPerOutputPx < 0.999) warn('picture', `at zoom ${s2(zMax)} the capture is upscaled ${s2(1 / sourcePxPerOutputPx)}×: text softens`);
 
   // Targets: whole in frame once the camera settles, clear of the caption.
-  const camSettle = Math.round((brand.camera?.duration ?? 0.9) * fps);
+  const camSettle = Math.round(plan.cameraDuration * fps);
   for (const s of plan.steps) {
     if (!s.target) continue;
     const f = Math.min(s.from + camSettle, s.to - 1);
@@ -115,14 +123,14 @@ if (!plan) {
   // Captions on screen long enough.
   for (const c of plan.captions) {
     const on = (c.to - c.from) / fps;
-    if (on + 1e-6 < readingTime(c.text)) err('captions', `"${plainText(c.text)}" shows ${s2(on)} s, needs ${s2(readingTime(c.text))} s`);
+    if (on + 1e-6 < readingTime(c.text, pace)) err('captions', `"${plainText(c.text)}" shows ${s2(on)} s, needs ${s2(readingTime(c.text, pace))} s`);
   }
 
   // Rhythm: a hold after each click before the camera moves.
   const moves = plan.cameraKeys.filter((k) => !k.snap);
   for (const c of plan.clicks) {
     const next = moves.find((k) => k.f > c.f);
-    if (next && (next.f - c.f) / fps < RULES.holdAfterClick - 1e-6) err('rhythm', `the camera moves ${s2((next.f - c.f) / fps)} s after the click at ${s2(c.f / fps)} s; hold at least ${RULES.holdAfterClick} s`);
+    if (next && (next.f - c.f) / fps < pace.holdAfterClick - 1e-6) err('rhythm', `the camera moves ${s2((next.f - c.f) / fps)} s after the click at ${s2(c.f / fps)} s; hold at least ${pace.holdAfterClick} s`);
   }
 
   // Rhythm: no still stretch over 2 s without a caption.
@@ -151,7 +159,7 @@ if (!plan) {
   // Pace and labels.
   for (const c of plan.chapters) {
     const d = (c.to - c.from) / fps;
-    if (d < RULES.chapterMin || d > RULES.chapterMax) warn('pace', `chapter "${c.id}" runs ${s2(d)} s; aim for ${RULES.chapterMin}–${RULES.chapterMax} s`);
+    if (d < RULES.chapterMin || d > pace.chapterMax) warn('pace', `chapter "${c.id}" runs ${s2(d)} s; aim for ${RULES.chapterMin}–${pace.chapterMax} s at the ${pace.name} pace`);
   }
   for (const s of plan.steps) {
     const ts = timeline.steps.find((x) => x.id === s.id);
@@ -160,7 +168,7 @@ if (!plan) {
       if (!labels.includes(m[1].toLowerCase())) warn('labels', `step "${s.id}": **${m[1]}** is not in the labels it acted on (${labels || 'none'}); check it matches the screen`);
     }
   }
-  console.log(`Plan: ${s2(plan.durationInFrames / fps)} s, ${plan.chapters.length} chapters, ${plan.steps.length} steps, zoom ${s2(zMin)}–${s2(zMax)}`);
+  console.log(`Plan: ${s2(plan.durationInFrames / fps)} s at the ${pace.name} pace, ${plan.chapters.length} chapters, ${plan.steps.length} steps, zoom ${s2(zMin)}–${s2(zMax)}`);
 }
 
 for (const l of [...errors, ...warns]) console.log(l);

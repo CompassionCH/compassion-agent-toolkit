@@ -14,7 +14,8 @@
     "captionMuted": "#B8C4E0",
     "cursor": "#FFFFFF",
     "ring": "#FFD257",
-    "ringOutline": "#14213D"
+    "ringOutline": "#14213D",
+    "scrim": "#0B1426"
   },
   "thread": [
     [
@@ -49,6 +50,13 @@
     "boldWeight": 700,
     "opacity": 0.94
   },
+  "highlight": {
+    "dim": 0.5,
+    "width": 5,
+    "padding": 10,
+    "radius": 14,
+    "pulse": true
+  },
   "layout": {
     "inset": 0.035,
     "radius": 14,
@@ -56,8 +64,7 @@
     "targetPadding": 40
   },
   "camera": {
-    "zoom": 1.8,
-    "duration": 0.9
+    "zoom": 1.8
   },
   "timing": {
     "intro": 2.8,

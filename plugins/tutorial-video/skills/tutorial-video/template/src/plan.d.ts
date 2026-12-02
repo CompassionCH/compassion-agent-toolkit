@@ -9,7 +9,8 @@ export type Geometry = { k: number; sw: number; sh: number; ox: number; oy: numb
 export type Piece = { kind: string; step?: string; chapter?: number; from: number; duration: number; src: number; freeze: boolean };
 export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; index?: number };
 export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
-export type Ring = { box: Box; from: number; to: number };
+export type Ring = { box: Box; from: number; to: number; hit: number | null };
+export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
 export type Shortcut = { f: number; keys: string[] };
 export type Step = {
@@ -26,6 +27,7 @@ export type Step = {
   keys: number[];
   shortcuts: Shortcut[];
   hold: number;
+  lead: number;
   natural: number;
   targetSeconds?: number;
 };
@@ -37,6 +39,8 @@ export type Plan = {
   width: number;
   height: number;
   durationInFrames: number;
+  pace: Pace;
+  cameraDuration: number;
   geo: Geometry;
   viewport: { width: number; height: number };
   video: { file: string; width: number; height: number; fps: number; duration: number };
@@ -48,6 +52,7 @@ export type Plan = {
   chapters: Chapter[];
   steps: Step[];
   captions: Caption[];
+  highlights: HighlightRun[];
   cameraKeys: CameraKey[];
   clicks: Click[];
   keys: number[];
@@ -64,18 +69,28 @@ export const RULES: {
   captionMinPx: number;
   safeMargin: number;
   contrastMin: number;
-  captionBase: number;
-  wordsPerSecond: number;
-  holdAfterClick: number;
   frozenMax: number;
   chapterMin: number;
-  chapterMax: number;
 };
+export type Pace = {
+  name?: string;
+  captionBase: number;
+  wordsPerSecond: number;
+  readFirst: number;
+  readFirstMax: number;
+  holdAfterClick: number;
+  resultMin: number;
+  camera: number;
+  chapterMax: number;
+  capture: Record<string, number>;
+};
+export const PACES: Record<'relaxed' | 'brisk', Pace>;
+export function paceOf(storyboard: unknown): Pace & { name: string };
 export const WIDE: Camera;
 
 export function plainText(text: string | undefined): string;
 export function wordCount(text: string | undefined): number;
-export function readingTime(text: string | undefined): number;
+export function readingTime(text: string | undefined, pace?: Pace): number;
 export function parseEmphasis(text: string | undefined): { text: string; bold?: boolean }[];
 export function fontDirs(brand: unknown): string[];
 export function fontUrls(brand: unknown): string[];
@@ -92,6 +107,7 @@ export function cameraAt(plan: Plan, f: number): Camera;
 export function sourceAt(plan: Plan, f: number): number;
 export function outputAt(plan: Plan, t: number): number;
 export function cursorAt(plan: Plan, t: number): Point | null;
+export function highlightAt(plan: Plan, f: number, glide?: number): { run: HighlightRun; ring: Ring; box: Box } | null;
 export function buildPlan(input: { storyboard: unknown; timeline: unknown; brand: unknown; lang?: string }): Plan;
 export function toSrt(plan: Plan): string;
 export function toChapters(plan: Plan, introTitle: string): string;

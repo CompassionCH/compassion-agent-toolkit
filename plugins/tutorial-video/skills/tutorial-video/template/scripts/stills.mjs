@@ -13,9 +13,15 @@ const { fps } = plan;
 const shots = [];
 for (const c of plan.cards) shots.push({ f: Math.round(c.from + (c.to - c.from) * 0.6), label: `${c.kind}${c.kind === 'chapter' ? ` ${c.index + 1}` : ''}` });
 for (const s of plan.steps) {
-  // Key frame: camera settled (0.9 s spring) and caption in, or late in a short step.
-  const f = Math.min(s.from + Math.round(1.1 * fps), s.to - Math.round(0.3 * fps));
+  // Key frame: the moment the step's action lands (cursor on the element,
+  // ring on); else once the read-first lead and the camera have settled.
+  // Late in a short step either way.
+  const hit = s.rings.find((r) => r.hit !== null)?.hit;
+  const settled = s.from + Math.round((Math.max(s.lead, plan.cameraDuration) + 0.3) * fps);
+  const f = Math.min(hit ?? settled, s.to - Math.round(0.3 * fps));
   shots.push({ f, label: s.id });
+  // A ringed result (a focus ring) gets its own still, inside the ring.
+  for (const r of s.rings) if (r.hit === null && r.from > f) shots.push({ f: Math.min(r.from + Math.round(0.8 * fps), r.to - 1), label: `${s.id} result` });
   for (const k of s.shortcuts) shots.push({ f: k.f + Math.round(0.3 * fps), label: `${s.id} keys` });
   if (flag('clicks')) for (const c of s.clicks) shots.push({ f: c.f + 6, label: `${s.id} click` });
 }

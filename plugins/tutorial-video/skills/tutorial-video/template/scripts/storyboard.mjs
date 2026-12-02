@@ -2,29 +2,34 @@
 // chapters, steps, captions, planned seconds and what each caption needs.
 // Writes out/storyboard.md. Flag: --lang=xx.
 import fs from 'node:fs';
-import { readingTime, RULES, texts } from '../src/plan.js';
+import { paceOf, readingTime, RULES, texts } from '../src/plan.js';
 import { flag, load } from './lib.mjs';
 
 const lang = flag('lang');
 const { storyboard, brand } = load(lang);
 const tx = texts(storyboard, lang);
+const pace = paceOf(storyboard);
 const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
-const lines = [`# ${cell(storyboard.title)}`, '', `Language ${tx.lang}, keyboard shortcuts shown for ${storyboard.keyboard ?? 'mac'}. A step lasts the longer of its planned time and the time its caption needs (${RULES.captionBase} s + 1 s per ${RULES.wordsPerSecond} words).`, ''];
+const lines = [`# ${cell(storyboard.title)}`, '', `Language ${tx.lang}, keyboard shortcuts shown for ${storyboard.keyboard ?? 'mac'}. Pace: **${pace.name}**${pace.name === 'relaxed' ? ' (beginners and non-technical viewers: each caption is read before its action starts)' : ' (viewers who know the app)'}. Planned seconds are an estimate for review: the video gives each step the time its capture takes${pace.readFirst ? ', after a read-first pause for half its reading time (at most ' + pace.readFirstMax + ' s) when it acts' : ''}, held until its caption is read (${pace.captionBase} s + 1 s per ${pace.wordsPerSecond} words).`, ''];
 lines.push(`**Intro card** (${timing.intro} s): ${cell(tx.intro.title)} · ${cell(tx.intro.subtitle)}`, '');
 let total = timing.intro + timing.outro;
 storyboard.chapters.forEach((c, i) => {
   let chapter = timing.chapterCard;
+  let prevCap = null;
   const rows = c.steps.map((s) => {
     const cap = tx.caption(s);
-    const need = readingTime(cap);
-    chapter += Math.max(need, s.target_s ?? 0);
+    const need = readingTime(cap, pace);
+    // A step framed on a target usually acts: count its read-first pause.
+    const lead = cap && cap !== prevCap && s.camera !== 'wide' ? Math.min(pace.readFirstMax, pace.readFirst * need) : 0;
+    prevCap = cap;
+    chapter += Math.max(need, (s.target_s ?? 0) + lead);
     return `| ${cell(s.id)} | ${cell(cap)} | ${s.target_s ?? '–'} | ${need.toFixed(1)} | ${s.camera ?? 'target'}${s.zoom ? ` ×${s.zoom}` : ''} |`;
   });
   total += chapter;
   lines.push(`## ${String(i + 1).padStart(2, '0')} ${cell(tx.chapter(c))} (about ${chapter.toFixed(0)} s, card included)`, '', '| Step | Caption | Planned s | Caption needs s | Camera |', '|---|---|---|---|---|', ...rows, '');
 });
-lines.push(`**Outro card** (${timing.outro} s): ${cell(tx.outro.title)} · ${cell(tx.outro.subtitle)}`, '', `**About ${total.toFixed(0)} s in all.** Chapters of ${RULES.chapterMin}–${RULES.chapterMax} s keep the pace.`, '');
+lines.push(`**Outro card** (${timing.outro} s): ${cell(tx.outro.title)} · ${cell(tx.outro.subtitle)}`, '', `**About ${total.toFixed(0)} s in all.** Chapters of ${RULES.chapterMin}–${pace.chapterMax} s keep the pace.`, '');
 fs.mkdirSync('out', { recursive: true });
 fs.writeFileSync('out/storyboard.md', lines.join('\n'));
 console.log(lines.join('\n'));

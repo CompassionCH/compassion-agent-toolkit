@@ -1,7 +1,7 @@
 {
   "name": "tutorial-video",
-  "version": "1.0.0",
-  "description": "Screen tutorial videos of a web app, captured from the real app with Playwright and composed in Remotion: a moving camera, a drawn cursor, a ring on each element in use, captions and soft UI sounds. Re-capture after a UI change, re-caption or translate without filming again.",
+  "version": "1.1.0",
+  "description": "Screen tutorial videos of a web app, captured from the real app with Playwright and composed in Remotion: a moving camera, a drawn cursor, a spotlight on each element in use, captions and soft UI sounds, at a pace beginners can follow. Re-capture after a UI change, re-caption or translate without filming again.",
   "author": { "name": "Compassion Switzerland IT" },
   "repository": "https://github.com/CompassionCH/compassion-agent-toolkit",
   "license": "MIT",

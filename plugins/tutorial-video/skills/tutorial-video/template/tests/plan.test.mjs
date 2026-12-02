@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPlan, cameraAt, outputAt, readingTime, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
+import { buildPlan, cameraAt, highlightAt, outputAt, PACES, readingTime, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -30,13 +30,150 @@ const timeline = {
 const plan = buildPlan({ storyboard, timeline, brand });
 const fps = RULES.fps;
 
-test('reading time is one second plus one per three words, bold marks ignored', () => {
-  assert.equal(readingTime('Choose **Save** now.'), 2);
+test('reading time follows the pace, bold marks ignored', () => {
+  assert.equal(readingTime('Choose **Save** now.', PACES.brisk), 2);
+  assert.ok(Math.abs(readingTime('Choose **Save** now.', PACES.relaxed) - (1.5 + 3 / 2.2)) < 1e-9);
   assert.equal(readingTime(''), 0);
 });
 
+test('the pace is relaxed unless the storyboard says otherwise; an unknown pace throws', () => {
+  assert.equal(plan.pace.name, 'relaxed');
+  assert.equal(plan.cameraDuration, 0.9); // the brand's camera.duration wins over the pace's
+  assert.equal(buildPlan({ storyboard, timeline, brand: { ...brand, camera: { zoom: 1.8 } } }).cameraDuration, PACES.relaxed.camera);
+  assert.throws(() => buildPlan({ storyboard: { ...storyboard, pace: 'fast' }, timeline, brand }), /Unknown pace "fast"/);
+});
+
 test('every caption stays on screen for its reading time', () => {
-  for (const c of plan.captions) assert.ok((c.to - c.from) / fps >= readingTime(c.text) - 1e-9, c.text);
+  for (const c of plan.captions) assert.ok((c.to - c.from) / fps >= readingTime(c.text, plan.pace) - 1e-9, c.text);
+});
+
+test('relaxed: a caption is read on a still frame before its step acts, and the ring shows during that time', () => {
+  const s1 = plan.steps.find((s) => s.id === 's1');
+  const lead = plan.pieces.find((p) => p.kind === 'lead' && p.step === 's1');
+  assert.ok(s1.lead > 0 && lead.from === s1.from && lead.freeze);
+  assert.ok(plan.captions[0].from <= s1.from);
+  // The cursor sets off only after the lead: the source time at the lead's last frame is the step's start.
+  assert.equal(sourceAt(plan, lead.from + lead.duration - 1), 0);
+  assert.ok(s1.rings[0].from < lead.from + lead.duration);
+  assert.equal(s1.rings[0].hit, plan.clicks[0].f);
+  // A step whose caption repeats the one before, or that does not act, gets no lead.
+  assert.equal(plan.steps.find((s) => s.id === 's2').lead, 0);
+});
+
+test('a ring on a result waits for the result, even after a read-first lead', () => {
+  const r = box(300, 600, 200, 40);
+  const tl = {
+    ...timeline,
+    cuts: [],
+    steps: [
+      { id: 's1', start: 0, end: 3, target: r, shortcuts: [{ t: 1, keys: ['ControlOrMeta', 's'] }], cursor: [], actions: [
+        { type: 'press', start: 1, end: 1, t: 1, keys: 'ControlOrMeta+s', box: null, label: '' },
+        { type: 'focus', ring: true, start: 1.6, end: null, box: r, label: 'Saved' },
+      ] },
+      { id: 's2', start: 3, end: 4, target: null, actions: [], shortcuts: [], cursor: [] },
+      { id: 's3', start: 4, end: 5, target: null, actions: [], shortcuts: [], cursor: [] },
+    ],
+  };
+  const p = buildPlan({ storyboard, timeline: tl, brand });
+  const s1 = p.steps.find((s) => s.id === 's1');
+  assert.ok(s1.lead > 0);
+  assert.equal(s1.rings[0].from, outputAt(p, 1.6));
+});
+
+// One acting step s1, then two idle steps, on a 12 s capture with no cuts unless given.
+const oneStep = (actions, cuts = []) => ({
+  ...timeline,
+  cuts,
+  steps: [
+    { id: 's1', start: 0, end: 6, target: box(300, 600, 200, 40), shortcuts: [], cursor: [], actions },
+    { id: 's2', start: 6, end: 7, target: null, actions: [], shortcuts: [], cursor: [] },
+    { id: 's3', start: 7, end: 8, target: null, actions: [], shortcuts: [], cursor: [] },
+  ],
+});
+const click = (start, t, b = box(300, 600, 200, 40)) => ({ type: 'click', start, end: t, t, at: [400, 620], box: b, label: 'Save' });
+
+test('the ring shows during the lead only when the frozen frame shows the element there', () => {
+  const ringFrom = (tl) => {
+    const p = buildPlan({ storyboard, timeline: tl, brand });
+    const s = p.steps.find((x) => x.id === 's1');
+    return { lead: p.pieces.find((x) => x.kind === 'lead' && x.step === 's1'), from: s.rings[0].from };
+  };
+  const plain = ringFrom(oneStep([click(1, 2)]));
+  assert.ok(plain.from < plain.lead.from + plain.lead.duration);
+  // A scroll (cap.scroll, or the one that brings the element into view) moves the page first.
+  const scrolled = ringFrom(oneStep([{ type: 'scroll', start: 0.5, end: 1 }, click(1, 2)]));
+  assert.ok(scrolled.from >= scrolled.lead.from + scrolled.lead.duration);
+  // So does a page load cut before the first action.
+  const cut = ringFrom(oneStep([{ type: 'goto', start: 0.3, end: 0.6 }, click(2, 3)], [[0.5, 1.5]]));
+  assert.ok(cut.from >= cut.lead.from + cut.lead.duration);
+});
+
+test('a scroll-only step gets a read-first lead', () => {
+  const p = buildPlan({ storyboard, timeline: oneStep([{ type: 'scroll', start: 1, end: 2 }]), brand });
+  assert.ok(p.steps.find((x) => x.id === 's1').lead > 0);
+});
+
+test('a hover then a click on one element pulse until the click', () => {
+  const p = buildPlan({ storyboard, timeline: oneStep([{ type: 'hover', start: 0.5, end: 3.5, box: box(300, 600, 200, 40), label: '' }, click(3.5, 4)]), brand });
+  const [ring] = p.steps.find((x) => x.id === 's1').rings;
+  assert.equal(ring.hit, outputAt(p, 4));
+});
+
+test('a ringed result stays to the end of its step, for at least resultMin', () => {
+  const p = buildPlan({ storyboard, timeline: oneStep([click(0.5, 1), { type: 'focus', ring: true, start: 5.5, end: null, box: box(300, 700, 100, 30), label: 'Saved' }]), brand });
+  const s = p.steps.find((x) => x.id === 's1');
+  const result = s.rings.at(-1);
+  assert.equal(result.to, s.to);
+  assert.ok((result.to - outputAt(p, 5.5)) / fps >= PACES.relaxed.resultMin - 1 / fps);
+});
+
+test('a spotlight run ends at a loading cut, so the new page gets its own entrance', () => {
+  const tl = oneStep([click(1, 2), { type: 'focus', ring: true, start: 5.3, end: null, box: box(300, 700, 100, 30), label: 'Saved' }], [[2.25, 5]]);
+  const p = buildPlan({ storyboard, timeline: tl, brand });
+  const s1 = p.highlights.filter((r) => r.rings.some((x) => p.steps[0].rings.includes(x)));
+  assert.equal(s1.length, 2);
+  assert.equal(highlightAt(p, outputAt(p, 5) + 3), null);
+});
+
+test('an unknown or inherited pace name throws', () => {
+  for (const pace of ['constructor', 'toString', 7]) assert.throws(() => buildPlan({ storyboard: { ...storyboard, pace }, timeline, brand }), /Unknown pace/);
+});
+
+test('brisk: no read-first lead, and the shorter hold after a click', () => {
+  const brisk = buildPlan({ storyboard: { ...storyboard, pace: 'brisk' }, timeline, brand });
+  assert.ok(!brisk.pieces.some((p) => p.kind === 'lead'));
+  assert.ok(brisk.durationInFrames < plan.durationInFrames);
+  for (const c of brisk.captions) assert.ok((c.to - c.from) / fps >= readingTime(c.text, PACES.brisk) - 1e-9, c.text);
+});
+
+test('the spotlight glides from one element to the next within a run, and leaves between runs', () => {
+  const a = box(100, 100, 200, 40);
+  const b = box(100, 300, 400, 60);
+  const tl = {
+    ...timeline,
+    cuts: [],
+    steps: [
+      {
+        id: 's1', start: 0, end: 4, target: a, shortcuts: [], cursor: [],
+        actions: [
+          { type: 'click', start: 0.5, end: 1, t: 1, at: [200, 120], box: a, label: 'Save' },
+          { type: 'type', start: 2, end: 3, box: b, keys: [2, 2.1], label: '' },
+        ],
+      },
+      { id: 's2', start: 4, end: 5, target: null, actions: [], shortcuts: [], cursor: [] },
+      { id: 's3', start: 5, end: 12, target: b, shortcuts: [], cursor: [], actions: [{ type: 'focus', ring: true, start: 10, end: 11, box: b, label: '' }] },
+    ],
+  };
+  const p = buildPlan({ storyboard, timeline: tl, brand });
+  assert.equal(p.highlights.length, 2);
+  const [run] = p.highlights;
+  assert.equal(run.rings.length, 2);
+  assert.deepEqual(highlightAt(p, run.rings[0].from).box, a);
+  const mid = highlightAt(p, run.rings[1].from + 6).box;
+  assert.ok(mid.y > a.y && mid.y < b.y, `${mid.y}`);
+  assert.deepEqual(highlightAt(p, run.rings[1].from + fps).box, b);
+  assert.equal(highlightAt(p, run.to), null);
+  assert.equal(p.highlights[1].rings[0].hit, null); // a focus ring points at a result: no action to wait for
 });
 
 test('a cut removes its source time from the video', () => {
@@ -46,11 +183,11 @@ test('a cut removes its source time from the video', () => {
   assert.equal(outputAt(plan, 4), outputAt(plan, 5));
 });
 
-test('the camera holds at least 0.6 s after a click before moving', () => {
+test("the camera holds the pace's time after a click before moving", () => {
   const moves = plan.cameraKeys.filter((k) => !k.snap);
   for (const c of plan.clicks) {
     const next = moves.find((k) => k.f > c.f);
-    if (next) assert.ok((next.f - c.f) / fps >= RULES.holdAfterClick, `${(next.f - c.f) / fps}`);
+    if (next) assert.ok((next.f - c.f) / fps >= plan.pace.holdAfterClick, `${(next.f - c.f) / fps}`);
   }
 });
 
