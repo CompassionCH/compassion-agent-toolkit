@@ -11,7 +11,8 @@ const { plan, brand } = load(lang);
 if (!plan) throw new Error('No capture/timeline.json yet: run the capture first.');
 const { fps } = plan;
 const shots = [];
-for (const c of plan.cards) shots.push({ f: Math.round(c.from + (c.to - c.from) * 0.6), label: `${c.kind}${c.kind === 'chapter' ? ` ${c.index + 1}` : ''}` });
+// An outro checklist is sampled once every item is ticked.
+for (const c of plan.cards) shots.push({ f: c.items?.length ? c.to - Math.round(0.5 * fps) : Math.round(c.from + (c.to - c.from) * 0.6), label: `${c.kind}${c.kind === 'chapter' ? ` ${c.index + 1}` : ''}` });
 for (const s of plan.steps) {
   // Key frame: the moment the step's action lands (cursor on the element,
   // ring on); else once the read-first lead and the camera have settled.

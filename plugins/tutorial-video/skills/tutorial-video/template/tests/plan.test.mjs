@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPlan, cameraAt, highlightAt, outputAt, PACES, readingTime, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
+import { buildPlan, cameraAt, CHECKLIST, highlightAt, outputAt, PACES, readingTime, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -248,4 +248,38 @@ test("a step's label goes on its last ring, translated; the outro's items reach 
   const pl = buildPlan({ storyboard: sb, timeline, brand, lang: 'pl' });
   assert.equal(pl.steps.find((s) => s.id === 's1').rings.at(-1).label, 'Pasek › Zapisz');
   assert.deepEqual(pl.cards.at(-1).items, ['Jeden']);
+});
+
+test("a step's label goes on its result ring, not on the action before it; a ringless step's label is dropped", () => {
+  const field = box(300, 600, 200, 40);
+  const shown = box(900, 200, 400, 60);
+  const tl = {
+    ...timeline,
+    cuts: [],
+    steps: [
+      { id: 's1', start: 0, end: 4, target: field, shortcuts: [], cursor: [], actions: [
+        { type: 'click', start: 0.4, end: 1, t: 1, at: [400, 620], box: field, label: 'Go' },
+        { type: 'focus', ring: true, start: 2, end: null, box: shown, label: 'Shown' },
+      ] },
+      { id: 's2', start: 4, end: 5, target: null, actions: [], shortcuts: [], cursor: [] },
+      { id: 's3', start: 5, end: 6, target: null, actions: [], shortcuts: [], cursor: [] },
+    ],
+  };
+  const sb = { ...storyboard, chapters: storyboard.chapters.map((c) => ({ ...c, steps: c.steps.map((s) => ({ ...s, label: `From ${s.id}` })) })) };
+  const p = buildPlan({ storyboard: sb, timeline: tl, brand });
+  const [click, result] = p.steps.find((s) => s.id === 's1').rings;
+  assert.deepEqual([click.box, result.box], [field, shown]);
+  assert.equal(click.label, undefined);
+  assert.equal(result.label, 'From s1');
+  assert.deepEqual(p.steps.find((s) => s.id === 's2').rings, []);
+});
+
+test("the outro lasts long enough to tick every checklist item and read it; without items it keeps the brand's time", () => {
+  const items = ['Save the page', 'Check the banner', 'Publish', 'Tell the team', 'Check the form', 'Test a registration', 'Close the record', 'Log out'];
+  const outroSeconds = (p) => (p.cards.at(-1).to - p.cards.at(-1).from) / fps;
+  assert.equal(outroSeconds(plan), brand.timing.outro);
+  const p = buildPlan({ storyboard: { ...storyboard, outro: { title: 'Done', items } }, timeline, brand });
+  const lastTicked = CHECKLIST.first + (items.length - 1) * CHECKLIST.step + CHECKLIST.tick;
+  assert.ok(outroSeconds(p) >= lastTicked + 1);
+  assert.ok(outroSeconds(p) >= CHECKLIST.first + readingTime(['Done', ...items].join(' '), p.pace) - 1 / fps);
 });

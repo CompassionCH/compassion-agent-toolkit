@@ -1,6 +1,7 @@
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { brand } from '../data';
 import type { Plan } from '../Tutorial';
+import { CHECKLIST } from '../plan.js';
 import { springIn, visibility } from './motion';
 
 type Card = Plan['cards'][number];
@@ -37,7 +38,7 @@ const TitleCard: React.FC<{ card: Card; frame: number; fps: number }> = ({ card,
       ) : (
         <div style={{ fontSize: 34, fontWeight: 700, marginBottom: 56, ...lift(inT(0)) }}>{brand.appName}</div>
       )}
-      <div style={{ fontSize: brand.cards?.titleSize ?? 92, fontWeight: 700, lineHeight: 1.15, whiteSpace: 'pre-line', ...lift(inT(0.12)) }}>{card.title}</div>
+      <div style={{ fontSize: brand.cards?.titleSize ?? 92, fontWeight: 700, lineHeight: 1.1, whiteSpace: 'pre-line', ...lift(inT(0.12)) }}>{card.title}</div>
       <div style={lift(inT(0.2))}>
         <Bar progress={inT(0.25)} />
       </div>
@@ -53,9 +54,9 @@ const Items: React.FC<{ items: string[]; frame: number; from: number; fps: numbe
   return (
     <div style={{ marginTop: 56, display: 'flex', flexDirection: 'column', gap: 26, textAlign: 'left' }}>
       {items.map((it, i) => {
-        const p = springIn(frame, from + (0.6 + i * 0.35) * fps, fps, 0.5);
+        const p = springIn(frame, from + (CHECKLIST.first + i * CHECKLIST.step) * fps, fps, CHECKLIST.tick);
         return (
-          <div key={it} style={{ display: 'flex', alignItems: 'center', gap: 26, opacity: p, transform: `translateX(${(1 - p) * 40}px)` }}>
+          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 26, opacity: p, transform: `translateX(${(1 - p) * 40}px)` }}>
             <svg width={44} height={44} viewBox="0 0 24 24" style={{ flex: 'none' }}>
               <circle cx={12} cy={12} r={11} fill={c.accent} />
               <path d="M7 12.5 L10.5 16 L17 9" stroke={c.cardText} strokeWidth={2.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />

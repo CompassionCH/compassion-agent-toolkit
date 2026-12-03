@@ -64,6 +64,21 @@ export const plainText = (text) => (text ?? '').replace(/\*\*/g, '');
 export const wordCount = (text) => plainText(text).split(/\s+/).filter(Boolean).length;
 export const readingTime = (text, pace = PACES.relaxed) => (text ? pace.captionBase + wordCount(text) / pace.wordsPerSecond : 0);
 
+/** The outro checklist's rhythm, in seconds: the first item's tick, the gap to the next, the tick's own spring. */
+export const CHECKLIST = { first: 0.6, step: 0.35, tick: 0.5 };
+
+/**
+ * The outro's seconds: `brand.json` `timing.outro`, or longer for a
+ * checklist, so that every item is ticked in and the list can be read.
+ */
+export function outroTime(outro, pace, base) {
+  const items = outro?.items ?? [];
+  if (!items.length) return base;
+  const ticked = CHECKLIST.first + (items.length - 1) * CHECKLIST.step + CHECKLIST.tick + 1;
+  const read = CHECKLIST.first + readingTime([outro.title, ...items].join(' '), pace);
+  return Math.max(base, ticked, read);
+}
+
 /** Split "Choose **Save**." into [{text:'Choose '},{text:'Save',bold:true},{text:'.'}]. */
 export function parseEmphasis(text) {
   return (text ?? '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) =>
@@ -394,7 +409,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       s.outEnd = t;
     }
   });
-  push({ kind: 'outro', freezeAt: flat.at(-1).srcEnd - 1 / fps }, timing.outro);
+  push({ kind: 'outro', freezeAt: flat.at(-1).srcEnd - 1 / fps }, outroTime(tx.outro, pace, timing.outro));
 
   const F = (sec) => Math.round(sec * fps);
   const pieces = segs

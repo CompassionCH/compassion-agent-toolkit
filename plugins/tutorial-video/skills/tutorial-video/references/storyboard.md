@@ -34,7 +34,7 @@
 | `lang` | Language of the captions written here. |
 | `keyboard` | `mac` or `windows`: how key badges name modifiers (`⌘ cmd` or `Ctrl`). Match the viewers' computers. |
 | `pace` | `relaxed` (default) or `brisk`, from who watches. See [Pace](#pace). |
-| `intro`, `outro` | Card texts. A line break (`\n`) in a title splits it. `outro.items`, a list of short lines, turns the outro into a checklist, each line ticked in turn: what the viewer must not forget. |
+| `intro`, `outro` | Card texts. A line break (`\n`) in a title splits it. `outro.items`, a list of short lines, turns the outro into a checklist, each line ticked in turn: what the viewer must not forget. The outro then lasts until every line is ticked and read, longer than `timing.outro` when needed. `npm run storyboard` lists the items and each step's ring label for the human to approve. |
 | `chapters[].id`, `steps[].id` | Stable ids: `cap.step(id)` and translations refer to them. |
 | `steps[].caption` | One idea. `**Label**` marks a UI label, shown in the emphasis colour and as `<b>` in the `.srt`. An empty caption is allowed for a short moving step. |
 | `steps[].target_s` | Planned seconds for the human to review, an estimate. The video gives each step what the capture takes (plus its read-first pause), held until its caption is read; `npm run check` warns when the caption needs more than planned. |

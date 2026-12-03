@@ -37,7 +37,7 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `colors.cardBackground`, `cardBackgroundTo` | Card background, a radial gradient between the two. |
 | `colors.cardText`, `cardMuted` | Card title and subtitle. |
 | `colors.stage`, `stageTo` | Background around the inset screen, a gradient. |
-| `colors.accent` | Accent for components a project adds. |
+| `colors.accent` | The ring label's pill (unless `highlight.label`) and the outro checklist's ticks; also for components a project adds. `npm run check` wants 3:1 for the label's text on it, and for `cardText` on it, when the storyboard uses them. |
 | `colors.ring`, `ringOutline` | The highlight ring and click ripple: a band of `ring` between two `ringOutline` lines, with a soft glow, so the ring reads on any screen and never passes for the app's own focus outline. They default to `emphasis` and `captionBackground`. |
 | `colors.scrim` | The colour that dims the screen around the spotlight; defaults to black. A dark brand colour keeps the dimmed screen in the brand. |
 | `colors.emphasis` | Bold UI labels, chapter numbers, the bar under titles, progress fill. |
@@ -51,7 +51,7 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `cards` | `thread`: `bottom` (default) or `top`; `drift`: the push-in's end scale (default 1.035, 1 for a still card); `titleSize` in px (default 92). |
 | `layout` | `inset` (share of the width around the screen at zoom 1; 0 for full-bleed), `radius`, `captionBand` (px kept clear of targets), `targetPadding`. |
 | `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move; leave it out to follow the storyboard's pace). |
-| `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. |
+| `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. An outro checklist (`outro.items`) stretches the outro until its items are ticked and read. |
 | `sound` | `click`, `key`: volumes, 0 to 1. |
 
 ## Render settings
