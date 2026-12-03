@@ -34,11 +34,12 @@
 | `lang` | Language of the captions written here. |
 | `keyboard` | `mac` or `windows`: how key badges name modifiers (`⌘ cmd` or `Ctrl`). Match the viewers' computers. |
 | `pace` | `relaxed` (default) or `brisk`, from who watches. See [Pace](#pace). |
-| `intro`, `outro` | Card texts. |
+| `intro`, `outro` | Card texts. A line break (`\n`) in a title splits it. `outro.items`, a list of short lines, turns the outro into a checklist, each line ticked in turn: what the viewer must not forget. The outro then lasts until every line is ticked and read, longer than `timing.outro` when needed. `npm run storyboard` lists the items and each step's ring label for the human to approve. |
 | `chapters[].id`, `steps[].id` | Stable ids: `cap.step(id)` and translations refer to them. |
 | `steps[].caption` | One idea. `**Label**` marks a UI label, shown in the emphasis colour and as `<b>` in the `.srt`. An empty caption is allowed for a short moving step. |
 | `steps[].target_s` | Planned seconds for the human to review, an estimate. The video gives each step what the capture takes (plus its read-first pause), held until its caption is read; `npm run check` warns when the caption needs more than planned. |
 | `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
+| `steps[].label` | Optional, shown in a pill by the step's ring: the element's name as the app writes it ("Website › Banner text"), or, on the step that shows a value elsewhere, where it comes from ("From: Website › Banner text"). It tells the viewer what the ring points at without reading the caption. |
 | `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
 
 ## Writing captions
@@ -78,6 +79,7 @@ The numbers live in `PACES` in `src/plan.js`. A relaxed video runs about 1.5 tim
 | --- | --- |
 | `<step id>` | that step's caption |
 | `chapter:<chapter id>` | that chapter's title |
-| `intro.title`, `intro.subtitle`, `outro.title`, `outro.subtitle` | the card texts |
+| `intro.title`, `intro.subtitle`, `outro.title`, `outro.subtitle`, `outro.items` | the card texts (`outro.items` a list) |
+| `label:<step id>` | a step's ring label |
 
 Render a language with `npm run render -- --lang=<lang>`; the stills and the checks take the same flag. Durations follow each language's reading times. `npm run check` warns about steps a translation lacks.

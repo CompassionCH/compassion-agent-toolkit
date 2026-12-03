@@ -34,7 +34,7 @@ Done when `npm run check` reports no `brand`, `contrast` or `audio` error, and t
 
 ## 1. Storyboard, approved before any capture
 
-Write `storyboard.json`: the pace, chapters, steps, one caption per step, target seconds, and camera hints. Its format and the caption rules are in [storyboard](references/storyboard.md). Set the pace from who watches: `relaxed` (the default) for beginners and non-technical viewers, `brisk` only when the human says the viewers already know the app. Run `npm run storyboard`, show the human `out/storyboard.md`, and revise until they approve it.
+Write `storyboard.json`: the pace, chapters, steps, one caption per step, target seconds, and camera hints. When the app is Odoo, read [Odoo](references/apps/odoo.md) first: it says how to name its labels and where a field's value shows. Its format and the caption rules are in [storyboard](references/storyboard.md). Set the pace from who watches: `relaxed` (the default) for beginners and non-technical viewers, `brisk` only when the human says the viewers already know the app. Run `npm run storyboard`, show the human `out/storyboard.md`, and revise until they approve it.
 
 Done when the human has approved the storyboard. Capture nothing before then.
 

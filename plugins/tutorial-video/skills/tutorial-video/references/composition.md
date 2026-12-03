@@ -22,7 +22,7 @@ Layers, bottom to top:
 | `Cursor` | the pointer along the recorded path, scaled with zoom, pressed and rippling on each click |
 | `Captions` | the lower third: chapter number and title, the chapter progress segments (`Progress`), then the caption |
 | `KeyBadges` | keycaps for each `press`, above the caption, pressed down on the key frame |
-| `Cards` | intro, chapter and outro cards on one background per run of adjacent cards, with the brand's thread and a slow push-in |
+| `Cards` | intro, chapter and outro cards on one background per run of adjacent cards, with the brand's thread and a slow push-in; the outro's `items` as a ticked checklist |
 | `Sounds` | `public/sfx/click.wav` per click, `key-1..3.wav` per keystroke |
 
 Remotion renders animation only from `useCurrentFrame()`: a CSS transition or animation would not render. Keep motion in springs (`components/motion.ts`), not linear interpolation.
@@ -37,20 +37,21 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `colors.cardBackground`, `cardBackgroundTo` | Card background, a radial gradient between the two. |
 | `colors.cardText`, `cardMuted` | Card title and subtitle. |
 | `colors.stage`, `stageTo` | Background around the inset screen, a gradient. |
-| `colors.accent` | Accent for components a project adds. |
+| `colors.accent` | The ring label's pill (unless `highlight.label`) and the outro checklist's ticks; also for components a project adds. `npm run check` wants 3:1 for the label's text on it, and for `cardText` on it, when the storyboard uses them. |
 | `colors.ring`, `ringOutline` | The highlight ring and click ripple: a band of `ring` between two `ringOutline` lines, with a soft glow, so the ring reads on any screen and never passes for the app's own focus outline. They default to `emphasis` and `captionBackground`. |
 | `colors.scrim` | The colour that dims the screen around the spotlight; defaults to black. A dark brand colour keeps the dimmed screen in the brand. |
 | `colors.emphasis` | Bold UI labels, chapter numbers, the bar under titles, progress fill. |
 | `colors.captionBackground`, `captionText`, `captionMuted` | Caption panel, its text, its chapter label. |
 | `colors.cursor` | Pointer fill. |
-| `thread` | `[[colour, weight], …]`: the multicolour rule along the cards' bottom edge. |
+| `thread` | `[[colour, weight], …]`: the multicolour rule along the cards' bottom edge (`cards.thread` moves it to the top). |
 | `font.family`, `font.files` | Each file is `{url}` (under `public/`) or `{path}` (anywhere on disk, absolute or relative to the project), with `weight`, `style` and `unicodeRange`; loaded with `@remotion/fonts`. A variable font takes `"weight": "100 900"`. Licensed brand fonts use `path`: `npm run setup` links their folder as `public/fonts/external/<n>`, ignored by git, and nothing is copied. Remotion's server follows a linked folder but refuses a linked file. |
 | `logo` | `{src, width}` under `public/`, for the cards; a light logo on dark cards. |
 | `caption` | `size` (px, at least 32), `width` (panel px), `weight`, `boldWeight`, `opacity` (panel). |
-| `highlight` | `dim` (scrim opacity, 0 to 0.7; 0 keeps the ring without dimming), `width` (ring px), `padding` (px between element and ring), `radius`, `pulse` (false stops the pulse). |
+| `highlight` | `dim` (scrim opacity, 0 to 0.7; 0 keeps the ring without dimming), `width` (ring px), `padding` (px between element and ring), `radius`, `pulse` (false stops the pulse), `label` and `labelText` (the label pill and its text, default `accent` and `captionText`). |
+| `cards` | `thread`: `bottom` (default) or `top`; `drift`: the push-in's end scale (default 1.035, 1 for a still card); `titleSize` in px (default 92). |
 | `layout` | `inset` (share of the width around the screen at zoom 1; 0 for full-bleed), `radius`, `captionBand` (px kept clear of targets), `targetPadding`. |
 | `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move; leave it out to follow the storyboard's pace). |
-| `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. |
+| `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. An outro checklist (`outro.items`) stretches the outro until its items are ticked and read. |
 | `sound` | `click`, `key`: volumes, 0 to 1. |
 
 ## Render settings

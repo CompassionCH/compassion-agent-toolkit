@@ -64,6 +64,21 @@ export const plainText = (text) => (text ?? '').replace(/\*\*/g, '');
 export const wordCount = (text) => plainText(text).split(/\s+/).filter(Boolean).length;
 export const readingTime = (text, pace = PACES.relaxed) => (text ? pace.captionBase + wordCount(text) / pace.wordsPerSecond : 0);
 
+/** The outro checklist's rhythm, in seconds: the first item's tick, the gap to the next, the tick's own spring. */
+export const CHECKLIST = { first: 0.6, step: 0.35, tick: 0.5 };
+
+/**
+ * The outro's seconds: `brand.json` `timing.outro`, or longer for a
+ * checklist, so that every item is ticked in and the list can be read.
+ */
+export function outroTime(outro, pace, base) {
+  const items = outro?.items ?? [];
+  if (!items.length) return base;
+  const ticked = CHECKLIST.first + (items.length - 1) * CHECKLIST.step + CHECKLIST.tick + 1;
+  const read = CHECKLIST.first + readingTime([outro.title, ...items].join(' '), pace);
+  return Math.max(base, ticked, read);
+}
+
 /** Split "Choose **Save**." into [{text:'Choose '},{text:'Save',bold:true},{text:'.'}]. */
 export function parseEmphasis(text) {
   return (text ?? '').split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((part) =>
@@ -78,9 +93,10 @@ export function texts(storyboard, lang = storyboard.lang) {
   return {
     lang: lang ?? storyboard.lang,
     intro: { title: pick('intro.title', storyboard.intro?.title), subtitle: pick('intro.subtitle', storyboard.intro?.subtitle) },
-    outro: { title: pick('outro.title', storyboard.outro?.title), subtitle: pick('outro.subtitle', storyboard.outro?.subtitle) },
+    outro: { title: pick('outro.title', storyboard.outro?.title), subtitle: pick('outro.subtitle', storyboard.outro?.subtitle), items: t['outro.items'] ?? storyboard.outro?.items },
     chapter: (c) => pick(`chapter:${c.id}`, c.title),
     caption: (s) => pick(s.id, s.caption),
+    label: (s) => pick(`label:${s.id}`, s.label),
   };
 }
 
@@ -393,7 +409,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       s.outEnd = t;
     }
   });
-  push({ kind: 'outro', freezeAt: flat.at(-1).srcEnd - 1 / fps }, timing.outro);
+  push({ kind: 'outro', freezeAt: flat.at(-1).srcEnd - 1 / fps }, outroTime(tx.outro, pace, timing.outro));
 
   const F = (sec) => Math.round(sec * fps);
   const pieces = segs
@@ -418,7 +434,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
 
   // Cards and chapters.
   const cardSegs = (kind, ci) => segs.filter((g) => (kind === 'chapter' ? g.kind.startsWith('card') && g.chapter === ci : g.kind === kind));
-  /** @type {{kind: 'intro'|'chapter'|'outro', from: number, to: number, title: string, subtitle?: string, index?: number}[]} */
+  /** @type {{kind: 'intro'|'chapter'|'outro', from: number, to: number, title: string, subtitle?: string, items?: string[], index?: number}[]} */
   const cards = [{ kind: 'intro', from: 0, to: F(timing.intro), title: tx.intro.title, subtitle: tx.intro.subtitle }];
   const outChapters = chapters.map((c, ci) => {
     const cs = cardSegs('chapter', ci);
@@ -426,7 +442,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     if (cs.length) cards.push({ kind: 'chapter', index: ci, from, to: F(cs.at(-1).end), title: tx.chapter(c) });
     return { index: ci, id: c.id, title: tx.chapter(c), from, contentFrom: F(c.steps[0].outStart), to: F(c.steps.at(-1).outEnd), target: c.steps.reduce((n, s) => n + (s.sb.target_s ?? 0), 0) };
   });
-  cards.push({ kind: 'outro', from: F(segs.at(-1).start), to: F(t), title: tx.outro.title, subtitle: tx.outro.subtitle });
+  cards.push({ kind: 'outro', from: F(segs.at(-1).start), to: F(t), title: tx.outro.title, subtitle: tx.outro.subtitle, items: tx.outro.items });
 
   // Steps: frames, camera, caption position, actions.
   const lastCutStart = (after) => cuts.map(([a]) => a).filter((a) => a >= after).sort((a, b) => a - b)[0] ?? Infinity;
@@ -469,6 +485,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
         prev.hit ??= hit; // a hover, then a click on the same element: pulse until the click
       } else rings.push({ box, from, to, hit });
     }
+    // The step's label (the element's name, or where a value comes from) goes on its last ring.
+    const label = tx.label(s.sb);
+    if (label && rings.length) rings.at(-1).label = label;
     return {
       id: s.sb.id,
       chapter: ci,
