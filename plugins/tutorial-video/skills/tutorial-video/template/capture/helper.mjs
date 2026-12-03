@@ -160,24 +160,37 @@ export async function startCapture(o) {
     const scrolledAt = now();
     await loc.scrollIntoViewIfNeeded();
     let box = await loc.boundingBox();
-    if (current && before && box && Math.hypot(box.x - before.x, box.y - before.y) > 1) current.actions.push({ type: 'scroll', start: round(scrolledAt), end: round(now()) });
+    // auto: a scroll the helper made to reach the element, not one the capture asked for.
+    if (current && before && box && Math.hypot(box.x - before.x, box.y - before.y) > 1) current.actions.push({ type: 'scroll', auto: true, start: round(scrolledAt), end: round(now()) });
     if (!box) throw new Error(`No box for ${loc}`);
     if (text) {
-      // Some words inside the element: the box of their first occurrence.
+      // Some words inside the element: the box of their first occurrence, as
+      // the screen shows them, across tags (a word in a link or in bold) and
+      // with runs of white space (a line break in the page source) as one space.
       const rect = await loc.evaluate((el, words) => {
+        const want = words.replace(/\s+/g, ' ').trim();
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const at = []; // for each character of `flat`, its text node and offset
+        let flat = '';
         while (walker.nextNode()) {
           const node = walker.currentNode;
-          const start = node.textContent.indexOf(words);
-          if (start < 0) continue;
-          const range = document.createRange();
-          range.setStart(node, start);
-          range.setEnd(node, start + words.length);
-          const r = range.getBoundingClientRect();
-          const parent = el.getBoundingClientRect();
-          return { x: r.x - parent.x, y: r.y - parent.y, width: r.width, height: r.height };
+          for (let i = 0; i < node.textContent.length; i++) {
+            const ch = /\s/.test(node.textContent[i]) ? ' ' : node.textContent[i];
+            if (ch === ' ' && flat.endsWith(' ')) continue;
+            flat += ch;
+            at.push([node, i]);
+          }
         }
-        throw new Error('Could not find the text: ' + words);
+        const start = flat.indexOf(want);
+        if (!want || start < 0) throw new Error('Could not find the text: ' + words);
+        const [n0, o0] = at[start];
+        const [n1, o1] = at[start + want.length - 1];
+        const range = document.createRange();
+        range.setStart(n0, o0);
+        range.setEnd(n1, o1 + 1);
+        const r = range.getBoundingClientRect();
+        const parent = el.getBoundingClientRect();
+        return { x: r.x - parent.x, y: r.y - parent.y, width: r.width, height: r.height };
       }, text);
       box = { ...rect, x: box.x + rect.x, y: box.y + rect.y };
     }
@@ -316,8 +329,10 @@ export async function startCapture(o) {
       const p = pointIn(box, position);
       await moveTo(p.x, p.y);
       arrived();
+      // t: the pointer reached the element; the hover acts from there, so a read-first pause held on arrival is kept.
+      const reached = now();
       await sleep(dwell);
-      s.actions.push({ type: 'hover', start: round(start), end: round(now()), box, label });
+      s.actions.push({ type: 'hover', start: round(start), end: round(now()), t: round(reached), box, label });
       lastBox = box;
     },
 

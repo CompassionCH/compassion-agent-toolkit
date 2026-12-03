@@ -80,6 +80,8 @@ export const RULES: {
 };
 export const ACTS: string[];
 export const KINDS: string[];
+export function unknownKinds(storyboard: unknown): string[];
+export function orientationProblems(storyboard: unknown, timeline: unknown): string[];
 export type Pace = {
   name?: string;
   captionBase: number;

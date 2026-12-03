@@ -22,6 +22,30 @@ export const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
 /** Step kinds in the storyboard: an action (the default) or an orientation, which says what the screen shows and acts on nothing. */
 export const KINDS = ['action', 'orientation'];
 
+const sbSteps = (storyboard) => storyboard.chapters.flatMap((c) => c.steps);
+
+/** Storyboard steps whose kind is not one of KINDS, as messages for npm run check. */
+export function unknownKinds(storyboard) {
+  return sbSteps(storyboard).filter((s) => s.kind !== undefined && !KINDS.includes(s.kind)).map((s) => `step "${s.id}": unknown kind "${s.kind}", use ${KINDS.join(' or ')}`);
+}
+
+/**
+ * Captured orientation steps that act, or ring nothing, as messages for npm
+ * run check. A scroll the helper made to reach the ringed element (auto) is
+ * not acting.
+ */
+export function orientationProblems(storyboard, timeline) {
+  const out = [];
+  for (const s of sbSteps(storyboard).filter((x) => x.kind === 'orientation')) {
+    const captured = timeline.steps.find((x) => x.id === s.id);
+    if (!captured) continue;
+    const acting = [...new Set(captured.actions.filter((a) => ACTS.includes(a.type) && !a.auto).map((a) => a.type))];
+    if (acting.length) out.push(`step "${s.id}" is an orientation step but acts (${acting.join(', ')}): move the action to a step of its own`);
+    if (!captured.actions.some((a) => a.type === 'focus' && a.ring)) out.push(`step "${s.id}" is an orientation step but rings nothing: cap.focus(…, { ring: true }) on what its caption names`);
+  }
+  return out;
+}
+
 /**
  * How fast the video goes, chosen per storyboard ("pace"). The composition
  * reads the timing fields, the capture helper the `capture` ones.
@@ -40,7 +64,7 @@ export const PACES = {
     resultMin: 2.5, // seconds a ringed result (cap.focus with ring) stays on screen
     camera: 1.2, // seconds per camera move
     chapterMax: 120,
-    // leadIn stays short: the read-first lead already lets the camera move first.
+    // leadIn stays short: the cursor sets off while the camera moves, and the read-first lead holds once both have arrived.
     capture: { charsPerSecond: 7, leadIn: 0.3, beforeClick: 0.45, afterClick: 1.3, afterType: 0.9, afterPress: 1, afterLoad: 1.2, dwell: 1, moveMin: 0.6, moveMax: 1.3, pxPerSecond: 1300, scroll: 1.3 },
   },
   brisk: {
@@ -355,7 +379,10 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const acting = s.cap.actions.filter((a) => ACTS.includes(a.type)).map((a) => a.t ?? a.start);
     const at = s.cap.readAt != null && !(s.cap.readAt > Math.min(...acting)) ? s.cap.readAt : null;
     const range = at == null ? null : ranges.find(([, y]) => at < y);
-    s.leadAt = range && at > ranges[0][0] + 1e-3 ? Math.max(at, range[0]) : s.srcStart;
+    // Without one, the pause opens the step's first frame that the cuts keep.
+    const opening = ranges[0]?.[0] ?? s.srcStart;
+    s.leadAt = range && at > opening + 1e-3 ? Math.max(at, range[0]) : opening;
+    s.leadOpens = s.leadAt === opening;
   });
 
   // Seconds of the step's capture shown before source second t, loading cuts removed.
@@ -385,7 +412,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
 
   // Read first: a caption that announces an action is on screen, on a still
   // frame, for part of its reading time before its first action starts.
-  const acts = (s) => s.cap.actions.some((a) => ACTS.includes(a.type));
+  // An orientation step acts on nothing, even when focus had to scroll its element into view.
+  const acts = (s) => s.sb.kind !== 'orientation' && s.cap.actions.some((a) => ACTS.includes(a.type));
   for (const b of blocks) {
     const s = b.steps.find(acts);
     if (b.text && s) s.lead = Math.min(pace.readFirstMax, pace.readFirst * readingTime(b.text, pace));
@@ -489,6 +517,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
 
   // Steps: frames, camera, caption position, actions.
   const lastCutStart = (after) => cuts.map(([a]) => a).filter((a) => a >= after).sort((a, b) => a - b)[0] ?? Infinity;
+  // The output frame where the next cut after source second t starts; none: never (the ring runs to its step's end, hold included).
+  const cutOut = (t) => (lastCutStart(t) === Infinity ? Infinity : outputAt(base, lastCutStart(t)));
   const steps = flat.map((s) => {
     const ci = chapters.findIndex((c) => c.steps.includes(s));
     const camOpts = { mode: s.sb.camera ?? (s.cap.target ? 'target' : 'wide'), zoom: s.sb.zoom };
@@ -496,8 +526,21 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     // the top for a target low on the screen confuses the viewer. Such a
     // target is framed by panning further down instead.
     const position = 'bottom';
+    // Only when that helps: a target too tall to clear the caption at any
+    // framing keeps the usual one, as it did before.
     let cam = cameraFor(brand, geo, s.cap.target, camOpts);
-    if (s.cap.target && overlaps(projectBox(cam, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'bottom'))) cam = cameraFor(brand, geo, s.cap.target, { ...camOpts, low: true });
+    if (s.cap.target) {
+      const band = captionBandRect(brand, 'bottom');
+      const seen = (c) => projectBox(c, boxToStage(geo, s.cap.target));
+      if (overlaps(seen(cam), band)) {
+        // A wide shot moves the whole screen up just enough; a close-up frames the target above the caption.
+        const lift = seen(cam).y + seen(cam).height + (brand.layout?.targetPadding ?? 40) - band.y;
+        const low = camOpts.mode === 'wide' ? clampCam({ ...cam, cy: cam.cy + lift / cam.z }, geo, true) : cameraFor(brand, geo, s.cap.target, { ...camOpts, low: true });
+        const b = seen(low);
+        const inFrame = b.x >= -0.5 && b.y >= -0.5 && b.x + b.width <= RULES.width + 0.5 && b.y + b.height <= RULES.height + 0.5;
+        if (inFrame && !overlaps(b, band)) cam = low;
+      }
+    }
     // Rings: one per element in use; consecutive actions on one element merge.
     // After a read-first lead, the ring of the step's first action shows
     // during the lead: the viewer sees where to look before the cursor goes
@@ -505,12 +548,13 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     // box says: not after a scroll, a page change or a loading cut. A ring on
     // a result (focus) waits for the result, then stays to the step's end.
     const rings = [];
-    // Only when the pause comes before that action sets off: a pause held once
-    // the pointer has arrived follows a ring that started as the pointer set off.
+    // Only when the pause opens the step: a pause held once the pointer has
+    // arrived (beside a focus, a park, or on the element itself) keeps the
+    // ring the pointer is at, and the next ring starts as the pointer sets off.
     // guide: the pointer is meant to come to the ring (not a focus with
     // rest: false). compact: a ring measured on words.
     const first = s.cap.actions.find((a) => a.type !== 'focus');
-    const early = first && s.lead > 0 && s.leadAt <= first.start && ['click', 'type', 'hover'].includes(first.type) && !cuts.some(([x]) => x >= s.srcStart && x < first.start);
+    const early = first && s.lead > 0 && s.leadOpens && ['click', 'type', 'hover'].includes(first.type) && !cuts.some(([x]) => x >= s.srcStart && x < first.start);
     for (const a of s.cap.actions) {
       if (!a.box || !['click', 'type', 'hover', 'focus'].includes(a.type)) continue;
       if (a.type === 'focus' && !a.ring) continue;
@@ -519,8 +563,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       if (a === first && early) from = Math.min(from, F(s.outStart + Math.min(s.lead / 2, 0.6)));
       const endSrc = a.end ?? s.cap.end;
       const to = a.type === 'focus'
-        ? Math.min(F(s.outEnd), outputAt(base, lastCutStart(a.start)))
-        : Math.min(outputAt(base, endSrc) + F(0.35), outputAt(base, lastCutStart(endSrc)), F(s.outEnd));
+        ? Math.min(F(s.outEnd), cutOut(a.start))
+        : Math.min(outputAt(base, endSrc) + F(0.35), cutOut(endSrc), F(s.outEnd));
       // The moment the action lands: the ring pulses until then.
       const hit = a.type === 'click' ? outputAt(base, a.t) : a.type === 'type' ? outputAt(base, a.keys?.[0] ?? a.start) : null;
       const guide = a.rest !== false;
@@ -619,10 +663,12 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
 export function ringsAwayFromCursor(plan, near = RULES.cursorNear) {
   const away = [];
   for (const s of plan.steps) {
-    for (const r of s.rings) {
+    for (const [i, r] of s.rings.entries()) {
       if (!r.guide) continue;
       let best = Infinity;
-      for (let f = r.from; f < r.to && best > near; f++) {
+      // Only while the spotlight is on this ring: the next one takes over when it starts.
+      const end = Math.min(r.to, s.rings[i + 1]?.from ?? Infinity);
+      for (let f = r.from; f < end && best > near; f++) {
         const p = cursorAt(plan, sourceAt(plan, f));
         if (!p) continue;
         const dx = Math.max(r.box.x - p.x, 0, p.x - r.box.x - r.box.width);

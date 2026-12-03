@@ -41,7 +41,7 @@
 | `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
 | `steps[].label` | Optional, shown in a pill by the step's ring: the element's name as the app writes it ("Website › Banner text"), or, on the step that shows a value elsewhere, where it comes from ("From: Website › Banner text"). It tells the viewer what the ring points at without reading the caption. |
 | `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
-| `steps[].kind` | `action` (the default) or `orientation`: a step that says what the screen shows and acts on nothing. It gets its reading time, no read-first pause, a ring on what its caption names, and the cursor beside it. `npm run check` reports an error when such a step's capture acts or rings nothing. See [Explaining before doing](#explaining-before-doing). |
+| `steps[].kind` | `action` (the default) or `orientation`: a step that says what the screen shows and acts on nothing. It gets its reading time, no read-first pause, a ring on what its caption names, and the cursor beside it. `npm run check` reports an error when such a step's capture acts or rings nothing; the scroll `focus` makes to bring the element into view does not count. See [Explaining before doing](#explaining-before-doing). |
 
 ## Writing captions
 

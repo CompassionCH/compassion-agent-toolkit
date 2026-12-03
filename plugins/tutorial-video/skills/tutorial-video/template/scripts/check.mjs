@@ -2,7 +2,7 @@
 // the composition renders (after capture). Exit 1 on any ERROR.
 // Flags: --lang=xx checks that language's captions.
 import fs from 'node:fs';
-import { ACTS, boxToStage, cameraAt, captionBandRect, fontUrls, KINDS, outputAt, paceOf, PACES, plainText, projectBox, readingTime, ringsAwayFromCursor, RULES } from '../src/plan.js';
+import { boxToStage, cameraAt, captionBandRect, fontUrls, orientationProblems, outputAt, paceOf, PACES, plainText, projectBox, readingTime, ringsAwayFromCursor, RULES, unknownKinds } from '../src/plan.js';
 import { flag, load } from './lib.mjs';
 
 const lang = flag('lang');
@@ -29,13 +29,13 @@ for (const c of storyboard.chapters) {
     ids.add(s.id);
     const caption = (lang && lang !== storyboard.lang ? storyboard.translations?.[lang]?.[s.id] : null) ?? s.caption;
     if (!caption) warn('captions', `step "${s.id}" has no caption: keep it short and moving`);
-    if (s.kind !== undefined && !KINDS.includes(s.kind)) err('storyboard', `step "${s.id}": unknown kind "${s.kind}", use ${KINDS.join(' or ')}`);
     if (s.target_s && readingTime(caption, pace) > s.target_s + 0.01) warn('captions', `step "${s.id}": its caption needs ${s2(readingTime(caption, pace))} s at the ${pace.name} pace, the storyboard plans ${s.target_s} s`);
     if (caption && /\*\*[^*]*$|^[^*]*\*\*[^*]*$/.test(caption.replace(/\*\*[^*]+\*\*/g, ''))) err('captions', `step "${s.id}": unbalanced ** in "${caption}"`);
     target += s.target_s ?? 0;
   }
   if (target && (target < RULES.chapterMin || target > pace.chapterMax)) warn('pace', `chapter "${c.id}" is planned at ${s2(target)} s; aim for ${RULES.chapterMin}–${pace.chapterMax} s`);
 }
+for (const m of unknownKinds(storyboard)) err('storyboard', m);
 for (const [l, t] of Object.entries(storyboard.translations ?? {})) {
   for (const id of ids) if (!(id in t)) warn('captions', `translation "${l}" has no caption for step "${id}"`);
   for (const s of storyboard.chapters.flatMap((c) => c.steps)) if (s.label && !(`label:${s.id}` in t)) warn('captions', `translation "${l}" has no label:${s.id}: the ring label stays in ${storyboard.lang}`);
@@ -110,15 +110,7 @@ if (!plan) {
     if (starts[i].start < starts[i - 1].start) err('capture', `step "${starts[i].id}" was captured before "${starts[i - 1].id}": capture the steps in storyboard order`);
   }
   // An orientation step says what the screen shows: it rings what it names and acts on nothing.
-  for (const c of storyboard.chapters) {
-    for (const s of c.steps.filter((x) => x.kind === 'orientation')) {
-      const captured = timeline.steps.find((x) => x.id === s.id);
-      if (!captured) continue;
-      const acting = [...new Set(captured.actions.filter((a) => ACTS.includes(a.type)).map((a) => a.type))];
-      if (acting.length) err('capture', `step "${s.id}" is an orientation step but acts (${acting.join(', ')}): move the action to a step of its own`);
-      if (!captured.actions.some((a) => a.type === 'focus' && a.ring)) err('capture', `step "${s.id}" is an orientation step but rings nothing: cap.focus(…, { ring: true }) on what its caption names`);
-    }
-  }
+  for (const m of orientationProblems(storyboard, timeline)) err('capture', m);
 
   // Zoom range on every frame; the source stays at or above 1:1 at the deepest zoom.
   let zMin = Infinity;

@@ -58,7 +58,7 @@ Done when `npm run check` shows no `picture`, `captions` or `rhythm` error.
 2. Run `npm run stills` and view `out/contact-sheet.jpg` as an image: one still per step at its key frame, and one per card. Judge each still against these questions, and open the full-size file in `out/stills/` when one is unclear:
    - Is the target whole, sharp and clear of the caption panel?
    - Is the spotlight on the element in use, and the cursor where the action is?
-   - Is the cursor on, or right beside, every ringed element, resting on empty space rather than on the words the caption names? The eye follows the cursor. `npm run check` warns (`[cursor]`) when it never comes near a ring.
+   - Is the cursor on, or right beside, every ringed element, resting on empty space rather than on the words the caption names (a click lands on its button, so the pause before it holds there)? The eye follows the cursor. `npm run check` warns (`[cursor]`) when it never comes near a ring.
    - Does the caption say one thing, with its UI label written as on screen, without narrating what the viewer sees happen?
    - Is anything on screen that the viewer should not see, such as notices or personal data? Hide it with the capture's `hide` option.
    - Can each card be read at a glance?
