@@ -38,6 +38,8 @@ for (const c of storyboard.chapters) {
 }
 for (const [l, t] of Object.entries(storyboard.translations ?? {})) {
   for (const id of ids) if (!(id in t)) warn('captions', `translation "${l}" has no caption for step "${id}"`);
+  for (const s of storyboard.chapters.flatMap((c) => c.steps)) if (s.label && !(`label:${s.id}` in t)) warn('captions', `translation "${l}" has no label:${s.id}: the ring label stays in ${storyboard.lang}`);
+  if (storyboard.outro?.items?.length && !('outro.items' in t)) warn('captions', `translation "${l}" has no outro.items: the checklist stays in ${storyboard.lang}`);
 }
 
 // ------------------------------------------------------------ brand
@@ -65,6 +67,17 @@ for (const [name, fg] of [['captionText', col.captionText], ['emphasis', col.emp
 for (const [name, fg] of [['cardText', col.cardText], ['cardMuted', col.cardMuted], ['emphasis', col.emphasis]]) {
   const r = Math.min(ratio(rgb(fg), rgb(col.cardBackground)), ratio(rgb(fg), rgb(col.cardBackgroundTo ?? col.cardBackground)));
   if (r < RULES.contrastMin) err('contrast', `${name} on cards is ${s2(r)}:1, needs ${RULES.contrastMin}:1`);
+}
+// The ring label (30 px, bold) and the checklist's ticks are large text and
+// graphics: 3:1 is enough for them. Judged only when the storyboard uses them.
+const largeMin = 3;
+if (storyboard.chapters.some((c) => c.steps.some((s) => s.label))) {
+  const r = ratio(rgb(brand.highlight?.labelText ?? col.captionText), rgb(brand.highlight?.label ?? col.accent));
+  if (r < largeMin) err('contrast', `the ring label's text on its pill is ${s2(r)}:1, needs ${largeMin}:1 (highlight.label, highlight.labelText)`);
+}
+if (storyboard.outro?.items?.length) {
+  const r = ratio(rgb(col.cardText), rgb(col.accent));
+  if (r < largeMin) err('contrast', `the checklist's tick (cardText on accent) is ${s2(r)}:1, needs ${largeMin}:1`);
 }
 if (capSize < RULES.captionMinPx) err('captions', `caption size ${capSize} px is below ${RULES.captionMinPx} px`);
 const safeX = RULES.width * RULES.safeMargin;
@@ -178,6 +191,8 @@ if (!plan) {
     if (d < RULES.chapterMin || d > pace.chapterMax) warn('pace', `chapter "${c.id}" runs ${s2(d)} s; aim for ${RULES.chapterMin}–${pace.chapterMax} s at the ${pace.name} pace`);
   }
   for (const s of plan.steps) {
+    const sbStep = storyboard.chapters.flatMap((c) => c.steps).find((x) => x.id === s.id);
+    if (sbStep?.label && !s.rings.length) warn('labels', `step "${s.id}" has a label but no ring, so the label never shows: ring the element with cap.focus(target, { ring: true }), or move the label to the step that rings it`);
     const ts = timeline.steps.find((x) => x.id === s.id);
     const labels = (ts?.actions ?? []).map((a) => a.label ?? '').join(' | ').toLowerCase();
     for (const m of s.caption.matchAll(/\*\*([^*]+)\*\*/g)) {
