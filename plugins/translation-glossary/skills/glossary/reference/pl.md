@@ -1,35 +1,38 @@
 # Polish (`pl_PL`)
 
-There is no official Compassion Polish glossary. This one was derived from the MyCompassion portal's strings in the seven languages that already shipped, by carrying the *intention* behind their word choices into Polish. It is also the worked example of `new-language.md`: its rejected alternatives show the tests a term has to pass.
+There is no official Compassion International glossary for Polish. This one was first derived from the MyCompassion portal's strings in the seven languages that already shipped, by carrying the *intention* behind their word choices into Polish. Its core term family is now the one Compassion Polska chose for its own public: the foundation's founder, a native speaker, writes about sponsorship with *wspierać* and calls the sponsor *opiekun*. It is also the worked example of `new-language.md`: its rejected alternatives show the tests a term has to pass, and the change of core term shows that a country's own choice outranks a derived one.
 
-## The core term family: `patronat`
+## The core term family: `wspierać dziecko`
 
-`patronat` carries in Polish what the godparent words carry elsewhere (`Pate`, `parrain`, `fadder`): a personal, protective bond, not a commercial sponsorship. The literal Polish godparent words (`ojciec chrzestny`, `matka chrzestna`) belong to baptism and do not fit.
+Compassion Polska speaks of *supporting a child*: the call to action is **Wspieraj dziecko**, the programme **program wspierania dzieci**, the sponsor **opiekun**. Like the Italian `sostegno`, it names what the sponsor does rather than a title the sponsor holds, and it is the word Polish readers meet in the foundation's own copy.
 
 | EN | PL | note |
 |---|---|---|
-| sponsorship | **patronat** | countable: `patronat / patronaty / patronatów` |
-| sponsor (noun) | **patron** | backend and admin text only |
-| sponsored child | **dziecko objęte patronatem** | model names and legal text |
-| your sponsored child | **Twoje dziecko** | in warm copy: the context already says which child, and the long form reads bureaucratic |
-| to sponsor a child | **objąć dziecko patronatem** | |
-| become a sponsor | **rozpocząć patronat** | gender-neutral, unlike `zostać patronem` |
-| Sponsor me | **Obejmij mnie patronatem** | gender-neutral |
-| you are sponsoring | **obejmujesz patronatem** | |
-| Sponsorship Plus / Sponsorship+ | **Patronat Plus / Patronat+** | localised, as German, French and Italian do |
+| sponsorship (the commitment, the programme) | **wspieranie dziecka**, **program wspierania dzieci** | not countable: count the children instead (below) |
+| to sponsor a child | **wspierać dziecko** | the call to action is **Wspieraj dziecko** |
+| Sponsor a child (button) | **Wspieraj dziecko** | |
+| Sponsor me | **Wspieraj mnie** | gender-neutral |
+| you are sponsoring | **wspierasz** | gender-neutral, unlike `jesteś opiekunem` |
+| become a sponsor | **zacznij wspierać dziecko** | gender-neutral; `Zostań opiekunem` fits warm copy addressed to everyone |
+| sponsor (noun) | **opiekun** | where a noun is needed; the verb `wspierasz` avoids the reader's gender |
+| sponsored child | **wspierane dziecko** | model names and legal text |
+| your sponsored child | **Twoje dziecko** | in warm copy: the context already says which child |
+| my sponsorships, number of sponsorships | **wspierane dzieci**, **liczba wspieranych dzieci** | one sponsorship is one child, so count the children |
+| ended sponsorships | **dzieci, których już nie wspierasz** | to confirm with Compassion Polska |
+| start of the sponsorship | **początek wspierania** | |
+| Sponsorship Plus / Sponsorship+ | to confirm with Compassion Polska | |
 
-Polish precedent for this family: **SOS Wioski Dziecięce** runs "Patron SOS" and "Patron Rodzin", and **Ruch Maitri** describes its own programme as *"objęcie patronatem ubogiego dziecka"*. PWN defines `patronat` as *"sprawowanie opieki nad kimś"*. `patron` also means *patron saint*, a quiet plus in a Christian context.
-
-The cost: `objąć patronatem` is slightly formal and reads institutional in warm copy. That is why `Twoje dziecko` stands wherever the English says *your sponsored child*, and the long form is kept for model names.
+Keep `opiekun` away from the law: it is also the legal guardian of Polish family law (`opiekun prawny`, Kodeks rodzinny i opiekuńczy). Never write `opiekun prawny`, and never suggest that the sponsor takes care of the child day to day: the local church does.
 
 ### Rejected alternatives
 
 | Rejected | Why |
 |---|---|
+| `patronat` / `objąć dziecko patronatem` / `patron` | The first glossary's choice, by analogy with the godparent words (and used by SOS Wioski Dziecięce, "Patron SOS"). Compassion Polska does not use it: it reads formal and institutional in warm copy, and its founder's words are `wspierać` and `opiekun`. |
 | `sponsor` / `sponsoring` / `sponsorowane dziecko` | The loanword `sponsoring` carries a well-known pejorative sense when it is about people. |
 | `adopcja na odległość` / `adopcja serca` | The dominant term in the Polish sector, but Compassion refuses adoption wording for this relationship. |
-| `opiekun` / `podopieczny` | Care-taking words: `opiekun` is also the legal guardian of Polish family law (`opiekun prawny`, Kodeks rodzinny i opiekuńczy), and `zaopiekować się dzieckiem` means looking after the child. Both suggest a care the sponsor does not give. |
-| `wsparcie` / `wspierane dziecko` (the Italian model) | Fails on countability. "My sponsorships", "Ended sponsorships", "Number of sponsorships" need a plural count noun, and `wsparcia` is unnatural. |
+| `podopieczny` | A ward, someone in the sponsor's care: it suggests a care the sponsor does not give. Say `Twoje dziecko` or `wspierane dziecko`. |
+| `wsparcie` as a count noun (`wsparcia`, `Twoje wsparcia`) | Unnatural in the plural. Count the children (`wspierane dzieci`) instead. |
 
 ## Form of address: informal `Ty`, **capitalised**
 
@@ -89,7 +92,7 @@ Backend strings (field labels, model names) stay impersonal noun phrases, with n
 
 ## Traps
 
-- Timeline labels speak from the child's side, so avoid any verb whose form depends on the child's gender. A noun phrase, or a verb agreeing with a noun, works for every child: `Otrzymany prezent`, `Dotarł Twój list` (agrees with `list`), `Nowy list do Ciebie`, `Początek patronatu`.
+- Timeline labels speak from the child's side, so avoid any verb whose form depends on the child's gender. A noun phrase, or a verb agreeing with a noun, works for every child: `Otrzymany prezent`, `Dotarł Twój list` (agrees with `list`), `Nowy list do Ciebie`, `Początek wspierania`.
 - A string ending in a preposition is followed by a name the code inserts uninflected, and Polish declines names, foreign ones included: `list do Maria` is wrong, `list do Marii` is right. Rephrase so the name stands in the nominative, after a colon or as a label's value: `Adresat: Maria`.
 - The sponsorship-search filters (`I'd like to sponsor a`, `Between the ages of`, `Who lives in`) are three **separate** headings, not one sentence. Translate them as standalone labels, so the gender buttons (`Chłopiec` / `Dziewczynka`) stay nominative.
 - **"Either"** is the boy-or-girl filter option: `Obojętnie`.
@@ -97,7 +100,7 @@ Backend strings (field labels, model names) stay impersonal noun phrases, with n
 - **"Statement"** on an impact line is the bullet's text: `Treść`, not `Oświadczenie`.
 - `obciążyć` takes the accusative: `obciążyć kartę`, never `obciążyć na czymś`.
 - `dewocjonalia` are rosaries and holy medals, not devotionals. `Bóg zapłać` means *thank you*, not *God bless*; that is `Niech Bóg Ci błogosławi`.
-- Polish has **three** plural forms where English has two. Ages use the abbreviation **`l.`**, correct after every numeral (`3 l.`, `62 l.`), because `lat` is wrong after 2 to 4. Where a count cannot agree, restructure: `Twoje aktywne patronaty:` + N.
+- Polish has **three** plural forms where English has two. Ages use the abbreviation **`l.`**, correct after every numeral (`3 l.`, `62 l.`), because `lat` is wrong after 2 to 4. Where a count cannot agree, restructure: `Wspierane dzieci:` + N.
 
 ## Writing conventions
 
