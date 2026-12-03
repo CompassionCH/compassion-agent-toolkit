@@ -156,7 +156,7 @@ In the repository they work on, with Claude Code started there:
   modules go into?" → the agent opens `odoo-rules:rules` (translations).
 - translation-glossary: "How do we say 'sponsored child' in German and
   Polish?" → the agent opens `translation-glossary:glossary` and answers
-  `Patenkind` and `Twoje dziecko` / `dziecko objęte patronatem`.
+  `Patenkind` and `Twoje dziecko` / `wspierane dziecko`.
 - compassion-design: in a Compassion repository, "Which colour and weight do
   page titles use in Compassion's design?" → the agent opens
   `compassion-design:compassion-design` and answers from the skill's
