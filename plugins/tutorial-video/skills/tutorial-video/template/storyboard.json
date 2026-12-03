@@ -12,7 +12,7 @@
       "title": "Sign in",
       "steps": [
         { "id": "sign-in", "caption": "Enter your email and password, then choose **Sign in**.", "target_s": 6 },
-        { "id": "home", "caption": "This is your **Home** page.", "camera": "wide", "target_s": 4 }
+        { "id": "home", "kind": "orientation", "caption": "This is your **Home** page.", "camera": "wide", "target_s": 4 }
       ]
     },
     {

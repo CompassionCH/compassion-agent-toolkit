@@ -41,6 +41,7 @@
 | `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
 | `steps[].label` | Optional, shown in a pill by the step's ring: the element's name as the app writes it ("Website › Banner text"), or, on the step that shows a value elsewhere, where it comes from ("From: Website › Banner text"). It tells the viewer what the ring points at without reading the caption. |
 | `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
+| `steps[].kind` | `action` (the default) or `orientation`: a step that says what the screen shows and acts on nothing. It gets its reading time, no read-first pause, a ring on what its caption names, and the cursor beside it. `npm run check` reports an error when such a step's capture acts or rings nothing; the scroll `focus` makes to bring the element into view does not count. See [Explaining before doing](#explaining-before-doing). |
 
 ## Writing captions
 
@@ -51,7 +52,8 @@
 - Use one verb per kind of action: *choose* a button, link or menu item; *click* a place in the content; *type* text; *press* keys.
 - When two things on screen could match a word, name the one meant: "the main heading", not "the title", on a page that also shows its own title.
 - Start where the viewer starts: the first caption names the address of the first screen.
-- After an action that saves or sends, give the app's confirmation its own step, framed and ringed (`cap.focus(…, { ring: true })`): it is how the viewer knows it worked. The video keeps a ringed result on screen to the end of its step, for at least 2.5 s at the relaxed pace (1.5 s brisk).
+- After an action that saves or sends, give the app's confirmation its own step, framed and ringed (`cap.focus(…, { ring: true })`): it is how the viewer knows it worked. The video keeps a ringed result on screen to the end of its step, for at least 2.5 s at the relaxed pace (1.5 s brisk). When the notice appears across the screen from the action and fades within seconds, leave the cursor on the action (`rest: false`): the camera and the ring take the eye there.
+- Never narrate what the viewer sees happen (the cursor moving, a ring appearing, "its toolbar appears"): say what the screen is for, or what to do.
 - A chapter covers one task, for 60 to 120 seconds at the relaxed pace (60 to 90 at the brisk pace). Split a longer task; merge chapters that are too short.
 
 ## Pace
@@ -60,14 +62,24 @@ The pace is set once per video, from who watches. It drives both the capture (cu
 
 | Pace | For | Composition | Capture |
 | --- | --- | --- | --- |
-| `relaxed` (default) | beginners and non-technical viewers, and whenever the audience is unknown | Read first: a caption that announces an action is on screen, on a still frame, for half its reading time (2.5 s at most) before the cursor sets off, and the spotlight shows where to look. Captions read at about 130 words a minute (1.5 s + 1 s per 2.2 words). 1.2 s after each click; 1.2 s camera moves. | 7 characters a second; slower cursor; longer pauses before and after each click |
+| `relaxed` (default) | beginners and non-technical viewers, and whenever the audience is unknown | Read first: the cursor sets off with the spotlight and reaches the element, then the frame holds for half the caption's reading time (2.5 s at most) before the action lands, so the eye is on the element while the caption is read. Captions read at about 130 words a minute (1.5 s + 1 s per 2.2 words). 1.2 s after each click; 1.2 s camera moves. | 7 characters a second; slower cursor; longer pauses before and after each click |
 | `brisk` | viewers who already know the app | No read-first pause. 1 s + 1 s per three words; 0.6 s after each click; 0.9 s camera moves. | 12 characters a second |
 
 The numbers live in `PACES` in `src/plan.js`. A relaxed video runs about 1.5 times as long as a brisk one: plan chapters of 60 to 120 seconds.
 
+## Explaining before doing
+
+A video that only says what to click teaches the clicks, not the app. Where a screen, panel, dialog or toolbar appears that the viewer will meet again, give it one orientation step (`"kind": "orientation"`) before the next action, saying what it is and what it is for: "This list shows every page of the website.", "This toolbar formats selected words: bold, italic, link."
+
+- Keep only the ones that help the viewer do the task or recognise the screen next time. It is not a tour: one idea per caption still holds.
+- Name what an icon-only button does ("bold, italic, link"), not a bold label the screen does not show.
+- When a caption holds an action and an explanation ("Click the photo: its toolbar appears at the top of the section."), split it: the action, then the orientation step.
+- In a series of videos, explain each screen in one video and name it there; another video that shows the screen again does not repeat it.
+- Each orientation step adds its reading time: count it against the chapter's length.
+
 ## Showing cause and effect
 
-- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it.
+- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` orientation step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it.
 - **A value, then where it shows.** When a step sets a value that shows somewhere else (a web page, a report, a list), follow it with a step that goes there (`cap.goto`, or the menu the viewer would use) and one that rings the value (`cap.focus(…, { ring: true })`), captioned with where it comes from: "The **Banner text** shows under the dates."
 - **Before and after.** When an action makes something appear or disappear (a line, a button, a section), let the viewer see that place before and after. A step has one framing, and `cap.focus` sets it for the whole step, so either give the "before" a short step of its own (`cap.focus(place)`, captioned with what is there now), or focus the action's step on a container that holds both the control and the place that changes.
 

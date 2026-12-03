@@ -12,7 +12,7 @@ const NAMES: Record<string, Record<string, string>> = {
 
 export const keyLabel = (key: string, keyboard: string) => NAMES[keyboard]?.[key] ?? (key.length === 1 ? key.toUpperCase() : key);
 
-/** Keycaps for a shortcut, above the caption panel, pressed down on the key frame. */
+/** Keycaps for a shortcut, above the caption panel (at the top of a low framing), pressed down on the key frame. */
 export const KeyBadges: React.FC<{ plan: Plan }> = ({ plan }) => {
   const frame = useCurrentFrame();
   const { fps } = plan;
@@ -25,6 +25,8 @@ export const KeyBadges: React.FC<{ plan: Plan }> = ({ plan }) => {
   const down = frame >= shortcut.f && frame < shortcut.f + 0.15 * fps ? 4 : 0;
   const step = plan.steps.find((s) => frame >= s.from && frame < s.to);
   const top = step?.captionPosition === 'top';
+  // A low framing puts its target (a notice) just above the caption, where the keycaps sit: they go to the top of the frame then.
+  const low = !top && Boolean(step?.cam.low);
   const c = brand.colors;
   const offset = captionStyle().margin + 190;
   return (
@@ -33,7 +35,7 @@ export const KeyBadges: React.FC<{ plan: Plan }> = ({ plan }) => {
         position: 'absolute',
         left: 0,
         width: RULES.width,
-        [top ? 'top' : 'bottom']: offset,
+        [top || low ? 'top' : 'bottom']: low ? captionStyle().margin : offset,
         display: 'flex',
         justifyContent: 'center',
         gap: 14,

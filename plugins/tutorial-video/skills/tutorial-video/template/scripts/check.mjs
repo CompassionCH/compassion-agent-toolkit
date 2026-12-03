@@ -2,7 +2,7 @@
 // the composition renders (after capture). Exit 1 on any ERROR.
 // Flags: --lang=xx checks that language's captions.
 import fs from 'node:fs';
-import { boxToStage, cameraAt, captionBandRect, fontUrls, outputAt, paceOf, PACES, plainText, projectBox, readingTime, RULES } from '../src/plan.js';
+import { boxToStage, cameraAt, captionBandRect, fontUrls, orientationProblems, outputAt, paceOf, PACES, plainText, projectBox, readingTime, ringsAwayFromCursor, RULES, unknownKinds } from '../src/plan.js';
 import { flag, load } from './lib.mjs';
 
 const lang = flag('lang');
@@ -35,6 +35,7 @@ for (const c of storyboard.chapters) {
   }
   if (target && (target < RULES.chapterMin || target > pace.chapterMax)) warn('pace', `chapter "${c.id}" is planned at ${s2(target)} s; aim for ${RULES.chapterMin}–${pace.chapterMax} s`);
 }
+for (const m of unknownKinds(storyboard)) err('storyboard', m);
 for (const [l, t] of Object.entries(storyboard.translations ?? {})) {
   for (const id of ids) if (!(id in t)) warn('captions', `translation "${l}" has no caption for step "${id}"`);
   for (const s of storyboard.chapters.flatMap((c) => c.steps)) if (s.label && !(`label:${s.id}` in t)) warn('captions', `translation "${l}" has no label:${s.id}: the ring label stays in ${storyboard.lang}`);
@@ -108,6 +109,8 @@ if (!plan) {
   for (let i = 1; i < starts.length; i++) {
     if (starts[i].start < starts[i - 1].start) err('capture', `step "${starts[i].id}" was captured before "${starts[i - 1].id}": capture the steps in storyboard order`);
   }
+  // An orientation step says what the screen shows: it rings what it names and acts on nothing.
+  for (const m of orientationProblems(storyboard, timeline)) err('capture', m);
 
   // Zoom range on every frame; the source stays at or above 1:1 at the deepest zoom.
   let zMin = Infinity;
@@ -167,6 +170,11 @@ if (!plan) {
       if (run / fps > RULES.frozenMax) err('rhythm', `${s2(run / fps)} s without motion or caption ending at ${s2(f / fps)} s`);
       run = 0;
     }
+  }
+
+  // The pointer guides the eye: it comes to every ring, except a focus with rest: false.
+  for (const { step, ring, distance } of ringsAwayFromCursor(plan)) {
+    warn('cursor', `step "${step}": the pointer stays ${Math.round(distance)} px from its ringed element (${s2(ring.from / fps)}–${s2(ring.to / fps)} s); let cap.focus rest it beside the element, or pass rest: false for a reason`);
   }
 
   // Pace and labels.

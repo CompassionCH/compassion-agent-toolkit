@@ -20,7 +20,10 @@ export const Highlight: React.FC<{ plan: Plan }> = ({ plan }) => {
   if (!h) return null;
   const style = brand.highlight ?? {};
   const dim = style.dim ?? 0.5;
-  const width = style.width ?? 5;
+  // A ring measured on words inside a line keeps close to them, thinner, so
+  // it clears the lines above and below and the words beside it.
+  const compact = h.ring.compact;
+  const width = compact ? Math.min(3, style.width ?? 5) : (style.width ?? 5);
   const ring = brand.colors.ring ?? brand.colors.emphasis;
   const line = brand.colors.ringOutline ?? brand.colors.captionBackground;
   const scrim = brand.colors.scrim ?? '#000000';
@@ -28,10 +31,12 @@ export const Highlight: React.FC<{ plan: Plan }> = ({ plan }) => {
   const shown = visibility(frame, h.run.from, h.run.to, fps, 0.4, 0.35);
   // The ring starts wide and closes onto the element as the run begins.
   const close = 1 - springIn(frame, h.run.from, fps, 0.55);
-  const pad = (style.padding ?? 10) + 28 * close;
+  const padX = (compact ? 6 : (style.padding ?? 10)) + 28 * close;
+  const padY = (compact ? 4 : (style.padding ?? 10)) + 28 * close;
   const b = projectBox(cameraAt(plan, frame), boxToStage(plan.geo, h.box));
-  const r = rectOf(b, pad);
-  const radius = Math.min(style.radius ?? 14, r.h / 2);
+  // The lit area and the ring share this box in every frame, gliding included.
+  const r = rectOf(b, padX, padY);
+  const radius = Math.min(compact ? 6 : (style.radius ?? 14), r.h / 2);
 
   // Pulse until the action lands (a click, the first key), or twice for a
   // ring that only points at a result.
@@ -91,14 +96,14 @@ export const Highlight: React.FC<{ plan: Plan }> = ({ plan }) => {
         const end = next ? Math.min(ring.to, next.from + Math.round(0.3 * fps)) : ring.to;
         const o = visibility(frame, ring.from, end, fps, 0.4, 0.3);
         if (o <= 0) return null;
-        const own = ring === h.ring ? r : rectOf(projectBox(cameraAt(plan, frame), boxToStage(plan.geo, ring.box)), pad);
+        const own = ring === h.ring ? r : rectOf(projectBox(cameraAt(plan, frame), boxToStage(plan.geo, ring.box)), ring.compact ? 6 : (style.padding ?? 10), ring.compact ? 4 : (style.padding ?? 10));
         return <Label key={i} text={ring.label} r={own} opacity={shown * o} />;
       })}
     </>
   );
 };
 
-const rectOf = (b: { x: number; y: number; width: number; height: number }, pad: number) => ({ x: b.x - pad, y: b.y - pad, w: b.width + 2 * pad, h: b.height + 2 * pad });
+const rectOf = (b: { x: number; y: number; width: number; height: number }, padX: number, padY: number) => ({ x: b.x - padX, y: b.y - padY, w: b.width + 2 * padX, h: b.height + 2 * padY });
 
 /**
  * The step's label in a pill above the ring (below, or inside its top, when there is no room):
