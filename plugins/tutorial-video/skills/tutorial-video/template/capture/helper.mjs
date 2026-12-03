@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { paceOf } from '../src/plan.js';
+import { ACTS, paceOf } from '../src/plan.js';
 
 // The brisk pace. The storyboard's pace (PACES in src/plan.js) overrides it,
 // and startCapture's `pace` option overrides both.
@@ -151,7 +151,7 @@ export async function startCapture(o) {
   };
   const locate = (target) => (typeof target === 'string' ? page.locator(target) : target);
 
-  async function boxOf(target) {
+  async function boxOf(target, text) {
     const loc = locate(target);
     await loc.waitFor({ state: 'visible' });
     // Record a scroll that brings the element into view: the plan must not
@@ -159,10 +159,29 @@ export async function startCapture(o) {
     const before = await loc.boundingBox();
     const scrolledAt = now();
     await loc.scrollIntoViewIfNeeded();
-    const box = await loc.boundingBox();
+    let box = await loc.boundingBox();
     if (current && before && box && Math.hypot(box.x - before.x, box.y - before.y) > 1) current.actions.push({ type: 'scroll', start: round(scrolledAt), end: round(now()) });
     if (!box) throw new Error(`No box for ${loc}`);
-    const label = await loc
+    if (text) {
+      // Some words inside the element: the box of their first occurrence.
+      const rect = await loc.evaluate((el, words) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          const start = node.textContent.indexOf(words);
+          if (start < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, start);
+          range.setEnd(node, start + words.length);
+          const r = range.getBoundingClientRect();
+          const parent = el.getBoundingClientRect();
+          return { x: r.x - parent.x, y: r.y - parent.y, width: r.width, height: r.height };
+        }
+        throw new Error('Could not find the text: ' + words);
+      }, text);
+      box = { ...rect, x: box.x + rect.x, y: box.y + rect.y };
+    }
+    const label = text ?? await loc
       .evaluate((el) => [...new Set([el.getAttribute('aria-label'), el.labels?.[0]?.innerText, /^(submit|button|reset)$/.test(el.type) && el.value, el.innerText, el.getAttribute('placeholder'), el.getAttribute('title')].filter(Boolean).map((t) => t.trim()))].join(' | '))
       .catch(() => '');
     lastLoc = loc;
@@ -195,6 +214,32 @@ export async function startCapture(o) {
   function pointIn(box, position) {
     if (position) return { x: box.x + position.x, y: box.y + position.y };
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  }
+
+  // Where the pointer rests beside an element: right of it at mid-height, on
+  // empty space rather than over the words the caption names. `rest` names
+  // another spot: a position relative to the box, or { target, position }
+  // beside another element, such as a large area's first useful item.
+  async function restPoint(box, rest) {
+    let b = box;
+    let position = rest;
+    if (rest?.target) {
+      b = await locate(rest.target).boundingBox();
+      if (!b) throw new Error('Cannot rest the pointer beside an invisible target');
+      position = rest.position;
+    }
+    const p = position ? pointIn(b, position) : { x: b.x + b.width + 24, y: b.y + b.height / 2 };
+    const { width: w, height: h } = opts.viewport;
+    return { x: Math.min(Math.max(p.x, 15), w - 15), y: Math.min(Math.max(p.y, 15), h - 15) };
+  }
+
+  // The first time in a step that the pointer reaches an element (beside it,
+  // or on it just before a click or typing), before anything acts: the
+  // composition holds the step's read-first pause there, so the pointer has
+  // guided the eye before the caption is read and the action lands. A move
+  // after a key or a click (to a ring on its result) is not one.
+  function arrived() {
+    if (current && current.readAt == null && !current.actions.some((a) => ACTS.includes(a.type))) current.readAt = round(now());
   }
 
   async function settle({ navigates, until, cut, clickAt }) {
@@ -234,13 +279,34 @@ export async function startCapture(o) {
       current = null;
     },
 
-    /** Frame the camera on `target` without acting on it; ring: true also highlights it. */
-    async focus(target, { ring = false } = {}) {
+    /**
+     * Frame the camera on `target` without acting on it. text: some words inside it, measured and ringed compactly.
+     * ring: true also highlights it, and the pointer sets off with the ring to rest beside it: the eye follows the pointer.
+     * rest: where it rests instead (a position relative to the box, or { target, position } beside another element),
+     * or false to leave the pointer where it is: when a click on the element follows at once, or for a notice across
+     * the screen that fades in a moment (the pointer stays on the action that caused it).
+     */
+    async focus(target, { ring = false, text, rest } = {}) {
       const s = need();
-      const { box, label } = await boxOf(target);
+      const { box, label } = await boxOf(target, text);
       s.focus = s.focus ? union([s.focus, box]) : box;
-      s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label });
+      s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label, ...(ring && rest === false ? { rest } : {}), ...(text ? { measured: true } : {}) });
       lastBox = box;
+      if (ring && rest !== false) {
+        const p = await restPoint(box, rest);
+        await moveTo(p.x, p.y);
+        arrived();
+      }
+    },
+
+    /** Rest the pointer beside `target` (or at position, relative to its box), on empty space, without ringing it. */
+    async park(target, position) {
+      need();
+      const box = await locate(target).boundingBox();
+      if (!box) throw new Error('Cannot rest the pointer beside an invisible target');
+      const p = await restPoint(box, position);
+      await moveTo(p.x, p.y);
+      arrived();
     },
 
     async hover(target, { position, dwell = pace.dwell } = {}) {
@@ -249,6 +315,7 @@ export async function startCapture(o) {
       const { box, label } = await boxOf(target);
       const p = pointIn(box, position);
       await moveTo(p.x, p.y);
+      arrived();
       await sleep(dwell);
       s.actions.push({ type: 'hover', start: round(start), end: round(now()), box, label });
       lastBox = box;
@@ -265,6 +332,7 @@ export async function startCapture(o) {
       const { box, label } = await boxOf(target);
       const p = pointIn(box, position);
       await moveTo(p.x, p.y);
+      arrived();
       await sleep(pace.beforeClick);
       const at = now();
       await page.mouse.down();
@@ -292,6 +360,7 @@ export async function startCapture(o) {
         ({ box, label } = await boxOf(target));
         const p = pointIn(box, position);
         await moveTo(p.x, p.y);
+        arrived();
         await sleep(pace.beforeClick);
         const at = now();
         await page.mouse.down();

@@ -11,7 +11,7 @@ const tx = texts(storyboard, lang);
 const pace = paceOf(storyboard);
 const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
-const lines = [`# ${cell(storyboard.title)}`, '', `Language ${tx.lang}, keyboard shortcuts shown for ${storyboard.keyboard ?? 'mac'}. Pace: **${pace.name}**${pace.name === 'relaxed' ? ' (beginners and non-technical viewers: each caption is read before its action starts)' : ' (viewers who know the app)'}. Planned seconds are an estimate for review: the video gives each step the time its capture takes${pace.readFirst ? ', after a read-first pause for half its reading time (at most ' + pace.readFirstMax + ' s) when it acts' : ''}, held until its caption is read (${pace.captionBase} s + 1 s per ${pace.wordsPerSecond} words).`, ''];
+const lines = [`# ${cell(storyboard.title)}`, '', `Language ${tx.lang}, keyboard shortcuts shown for ${storyboard.keyboard ?? 'mac'}. Pace: **${pace.name}**${pace.name === 'relaxed' ? ' (beginners and non-technical viewers: each caption is read before its action starts)' : ' (viewers who know the app)'}. Planned seconds are an estimate for review: the video gives each step the time its capture takes${pace.readFirst ? ', after a read-first pause for half its reading time (at most ' + pace.readFirstMax + ' s) when it acts' : ''}, held until its caption is read (${pace.captionBase} s + 1 s per ${pace.wordsPerSecond} words). An orientation step says what the screen shows and acts on nothing: the spotlight and the pointer go to what it names, with no read-first pause.`, ''];
 lines.push(`**Intro card** (${timing.intro} s): ${cell(tx.intro.title)} · ${cell(tx.intro.subtitle)}`, '');
 let total = timing.intro + timing.outro;
 storyboard.chapters.forEach((c, i) => {
@@ -21,13 +21,14 @@ storyboard.chapters.forEach((c, i) => {
     const cap = tx.caption(s);
     const need = readingTime(cap, pace);
     // A step framed on a target usually acts: count its read-first pause.
-    const lead = cap && cap !== prevCap && s.camera !== 'wide' ? Math.min(pace.readFirstMax, pace.readFirst * need) : 0;
+    // An orientation step acts on nothing, so it has none.
+    const lead = cap && cap !== prevCap && s.camera !== 'wide' && s.kind !== 'orientation' ? Math.min(pace.readFirstMax, pace.readFirst * need) : 0;
     prevCap = cap;
     chapter += Math.max(need, (s.target_s ?? 0) + lead);
-    return `| ${cell(s.id)} | ${cell(cap)} | ${s.target_s ?? '–'} | ${need.toFixed(1)} | ${s.camera ?? 'target'}${s.zoom ? ` ×${s.zoom}` : ''} |`;
+    return `| ${cell(s.id)} | ${s.kind ?? 'action'} | ${cell(cap)} | ${s.target_s ?? '–'} | ${need.toFixed(1)} | ${s.camera ?? 'target'}${s.zoom ? ` ×${s.zoom}` : ''} |`;
   });
   total += chapter;
-  lines.push(`## ${String(i + 1).padStart(2, '0')} ${cell(tx.chapter(c))} (about ${chapter.toFixed(0)} s, card included)`, '', '| Step | Caption | Planned s | Caption needs s | Camera |', '|---|---|---|---|---|', ...rows, '');
+  lines.push(`## ${String(i + 1).padStart(2, '0')} ${cell(tx.chapter(c))} (about ${chapter.toFixed(0)} s, card included)`, '', '| Step | Kind | Caption | Planned s | Caption needs s | Camera |', '|---|---|---|---|---|---|', ...rows, '');
 });
 lines.push(`**Outro card** (${timing.outro} s): ${cell(tx.outro.title)} · ${cell(tx.outro.subtitle)}`, '', `**About ${total.toFixed(0)} s in all.** Chapters of ${RULES.chapterMin}–${pace.chapterMax} s keep the pace.`, '');
 fs.mkdirSync('out', { recursive: true });

@@ -14,7 +14,13 @@ export const RULES = {
   contrastMin: 4.5, // WCAG AA, normal text
   frozenMax: 2, // longest still stretch without a caption, seconds
   chapterMin: 60,
+  cursorNear: 64, // screen CSS px: the pointer is on, or right beside, a ringed element
 };
+
+/** Actions that act on the app; a step with none of them only shows something. */
+export const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
+/** Step kinds in the storyboard: an action (the default) or an orientation, which says what the screen shows and acts on nothing. */
+export const KINDS = ['action', 'orientation'];
 
 /**
  * How fast the video goes, chosen per storyboard ("pace"). The composition
@@ -120,7 +126,7 @@ export function stageGeometry(brand, viewport) {
   const k = (RULES.width * (1 - 2 * inset)) / viewport.width;
   const sw = viewport.width * k;
   const sh = viewport.height * k;
-  return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2 };
+  return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2, band: brand.layout?.captionBand ?? 260 };
 }
 
 export const toStage = (geo, p) => ({ x: geo.ox + p.x * geo.k, y: geo.oy + p.y * geo.k });
@@ -146,13 +152,21 @@ export function projectBox(cam, b) {
 /**
  * Keep the view inside the captured screen once it is smaller than the
  * screen (no stage margin shows in a close-up), else centred on the stage.
+ * low lets the view pan down further, until the screen's bottom edge rises
+ * to the top of the caption band: a target at the bottom of the screen (a
+ * notice) then shows above the caption, which stays at the bottom.
  */
-function clampCam(cam, geo) {
+function clampCam(cam, geo, low = false) {
   const z = clamp(cam.z, RULES.zoomMin, RULES.zoomMax);
   const w = RULES.width / z;
   const h = RULES.height / z;
-  const axis = (c, size, start, len, stage) => (size <= len ? clamp(c, start + size / 2, start + len - size / 2) : stage / 2);
-  return { z, cx: axis(cam.cx, w, geo.ox, geo.sw, RULES.width), cy: axis(cam.cy, h, geo.oy, geo.sh, RULES.height) };
+  const axis = (c, size, start, len, stage, extra = 0) => {
+    const lo = size <= len ? start + size / 2 : stage / 2;
+    const hi = (size <= len ? start + len - size / 2 : stage / 2) + extra;
+    return clamp(c, lo, hi);
+  };
+  const cy = axis(cam.cy, h, geo.oy, geo.sh, RULES.height, low ? (geo.band ?? 0) / z : 0);
+  return { z, cx: axis(cam.cx, w, geo.ox, geo.sw, RULES.width), cy, ...(low ? { low } : {}) };
 }
 
 export const WIDE = { z: 1, cx: RULES.width / 2, cy: RULES.height / 2 };
@@ -166,7 +180,7 @@ export function freeArea(brand, captionPosition) {
     : { x: m, y: m, width: RULES.width - 2 * m, height: RULES.height - band - m };
 }
 
-export function cameraFor(brand, geo, box, { mode, zoom }, captionPosition) {
+export function cameraFor(brand, geo, box, { mode, zoom, low }, captionPosition = 'bottom') {
   if (mode === 'wide' || !box) return WIDE;
   const b = boxToStage(geo, box);
   const free = freeArea(brand, captionPosition);
@@ -178,7 +192,7 @@ export function cameraFor(brand, geo, box, { mode, zoom }, captionPosition) {
   // Put the box centre on the free area's centre: frame = (stage - view) * z.
   const vx = b.x + b.width / 2 - ax / z;
   const vy = b.y + b.height / 2 - ay / z;
-  return clampCam({ z, cx: vx + RULES.width / z / 2, cy: vy + RULES.height / z / 2 }, geo);
+  return clampCam({ z, cx: vx + RULES.width / z / 2, cy: vy + RULES.height / z / 2 }, geo, low);
 }
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -204,7 +218,8 @@ function blendCam(a, b, p, geo) {
   // Far pans between two close-ups pull back a little mid-way, like a camera operator.
   const dip = Math.min(a.z, b.z) > 1.05 ? Math.min(1, dist / RULES.width) * 0.45 * Math.sin(Math.PI * p) : 0;
   const lz = lerp(Math.log(a.z), Math.log(b.z), p) - dip;
-  return clampCam({ z: Math.exp(lz), cx: lerp(a.cx, b.cx, p), cy: lerp(a.cy, b.cy, p) }, geo);
+  // A move to or from a low framing keeps its limit, so the camera arrives where it was framed.
+  return clampCam({ z: Math.exp(lz), cx: lerp(a.cx, b.cx, p), cy: lerp(a.cy, b.cy, p) }, geo, Boolean(a.low || b.low));
 }
 
 /** Camera at output frame f from the plan's keyframes. */
@@ -316,9 +331,18 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     s.caption = tx.caption(s.sb);
     s.hold = 0;
     s.lead = 0;
+    // Where the read-first pause goes: once the pointer has reached the
+    // element (the capture's readAt), so the eye is on it while the caption
+    // is read; else at the step's start. Only before the step's first action,
+    // since the pause comes before what it announces. A readAt inside a
+    // loading cut moves to the cut's end.
+    const acting = s.cap.actions.filter((a) => ACTS.includes(a.type)).map((a) => a.t ?? a.start);
+    const at = s.cap.readAt != null && !(s.cap.readAt > Math.min(...acting)) ? s.cap.readAt : null;
+    const range = at == null ? null : ranges.find(([, y]) => at < y);
+    s.leadAt = range && at > ranges[0][0] + 1e-3 ? Math.max(at, range[0]) : s.srcStart;
   });
 
-  // Output seconds after the step's first frame that source second t lands on.
+  // Seconds of the step's capture shown before source second t, loading cuts removed.
   const offsetIn = (s, t) => {
     let o = 0;
     for (const [x, y] of s.ranges) {
@@ -328,6 +352,10 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     }
     return o;
   };
+  // Output seconds from the step's start to source second t, read-first pause included.
+  const outOffset = (s, t) => offsetIn(s, t) + (t >= s.leadAt ? s.lead : 0);
+  // Output seconds the step lasts after source second t.
+  const left = (s, t) => s.lead + s.natural + s.hold - outOffset(s, t);
 
   // Caption blocks: consecutive steps with the same text read as one caption.
   const blocks = [];
@@ -341,7 +369,6 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
 
   // Read first: a caption that announces an action is on screen, on a still
   // frame, for part of its reading time before its first action starts.
-  const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
   const acts = (s) => s.cap.actions.some((a) => ACTS.includes(a.type));
   for (const b of blocks) {
     const s = b.steps.find(acts);
@@ -358,14 +385,14 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   for (const s of flat) {
     const clicks = s.cap.actions.filter((a) => a.type === 'click').map((a) => a.t);
     if (!clicks.length) continue;
-    const after = s.natural + s.hold - offsetIn(s, Math.max(...clicks));
+    const after = left(s, Math.max(...clicks));
     if (after < pace.holdAfterClick + 0.05) s.hold += pace.holdAfterClick + 0.05 - after;
   }
   // A ringed result is how the viewer knows it worked: it stays long enough to see.
   for (const s of flat) {
     for (const a of s.cap.actions) {
       if (a.type !== 'focus' || !a.ring) continue;
-      const after = s.natural + s.hold - offsetIn(s, a.start);
+      const after = left(s, a.start);
       if (after < pace.resultMin) s.hold += pace.resultMin - after;
     }
   }
@@ -387,8 +414,24 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     }
     for (const s of c.steps) {
       s.outStart = t;
-      if (s.lead > 0) push({ kind: 'lead', step: s.sb.id, freezeAt: s.srcStart }, s.lead);
-      for (const [x, y] of s.ranges) push({ kind: 'play', step: s.sb.id, src: x }, y - x);
+      s.leadOut = t;
+      let held = !(s.lead > 0);
+      const lead = () => {
+        if (held) return;
+        held = true;
+        s.leadOut = t;
+        push({ kind: 'lead', step: s.sb.id, freezeAt: s.leadAt }, s.lead);
+      };
+      for (const [x, y] of s.ranges) {
+        if (s.leadAt <= x) lead();
+        if (!held && s.leadAt < y) {
+          // The pointer has reached the element: the screen holds while the caption is read.
+          push({ kind: 'play', step: s.sb.id, src: x }, s.leadAt - x);
+          lead();
+          push({ kind: 'play', step: s.sb.id, src: s.leadAt }, y - s.leadAt);
+        } else push({ kind: 'play', step: s.sb.id, src: x }, y - x);
+      }
+      lead();
       if (s.hold > 0) push({ kind: 'hold', step: s.sb.id, freezeAt: s.srcEnd - 1 / fps }, s.hold);
       s.outEnd = t;
     }
@@ -433,15 +476,12 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   const steps = flat.map((s) => {
     const ci = chapters.findIndex((c) => c.steps.includes(s));
     const camOpts = { mode: s.sb.camera ?? (s.cap.target ? 'target' : 'wide'), zoom: s.sb.zoom };
-    let position = 'bottom';
-    let cam = cameraFor(brand, geo, s.cap.target, camOpts, position);
-    if (s.cap.target && overlaps(projectBox(cam, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'bottom'))) {
-      const top = cameraFor(brand, geo, s.cap.target, camOpts, 'top');
-      if (!overlaps(projectBox(top, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'top'))) {
-        position = 'top';
-        cam = top;
-      }
-    }
+    // The caption stays at the bottom in every shot: a caption that jumps to
+    // the top for a target low on the screen confuses the viewer. Such a
+    // target is framed by panning further down instead.
+    const position = 'bottom';
+    let cam = cameraFor(brand, geo, s.cap.target, camOpts);
+    if (s.cap.target && overlaps(projectBox(cam, boxToStage(geo, s.cap.target)), captionBandRect(brand, 'bottom'))) cam = cameraFor(brand, geo, s.cap.target, { ...camOpts, low: true });
     // Rings: one per element in use; consecutive actions on one element merge.
     // After a read-first lead, the ring of the step's first action shows
     // during the lead: the viewer sees where to look before the cursor goes
@@ -449,8 +489,12 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     // box says: not after a scroll, a page change or a loading cut. A ring on
     // a result (focus) waits for the result, then stays to the step's end.
     const rings = [];
+    // Only when the pause comes before that action sets off: a pause held once
+    // the pointer has arrived follows a ring that started as the pointer set off.
+    // guide: the pointer is meant to come to the ring (not a focus with
+    // rest: false). compact: a ring measured on words.
     const first = s.cap.actions.find((a) => a.type !== 'focus');
-    const early = first && s.lead > 0 && ['click', 'type', 'hover'].includes(first.type) && !cuts.some(([x]) => x >= s.srcStart && x < first.start);
+    const early = first && s.lead > 0 && s.leadAt <= first.start && ['click', 'type', 'hover'].includes(first.type) && !cuts.some(([x]) => x >= s.srcStart && x < first.start);
     for (const a of s.cap.actions) {
       if (!a.box || !['click', 'type', 'hover', 'focus'].includes(a.type)) continue;
       if (a.type === 'focus' && !a.ring) continue;
@@ -463,11 +507,15 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
         : Math.min(outputAt(base, endSrc) + F(0.35), outputAt(base, lastCutStart(endSrc)), F(s.outEnd));
       // The moment the action lands: the ring pulses until then.
       const hit = a.type === 'click' ? outputAt(base, a.t) : a.type === 'type' ? outputAt(base, a.keys?.[0] ?? a.start) : null;
+      const guide = a.rest !== false;
+      const compact = Boolean(a.measured);
       const prev = rings.at(-1);
       if (prev && JSON.stringify(prev.box) === JSON.stringify(box) && from - prev.to < F(0.6)) {
         prev.to = Math.max(prev.to, to);
         prev.hit ??= hit; // a hover, then a click on the same element: pulse until the click
-      } else rings.push({ box, from, to, hit });
+        prev.guide ||= guide;
+        prev.compact ||= compact;
+      } else rings.push({ box, from, to, hit, guide, compact });
     }
     return {
       id: s.sb.id,
@@ -484,6 +532,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       shortcuts: (s.cap.shortcuts ?? []).map((k) => ({ f: outputAt(base, k.t), keys: k.keys })),
       hold: s.hold,
       lead: s.lead,
+      leadFrom: F(s.leadOut),
       natural: s.natural,
       targetSeconds: s.sb.target_s,
     };
@@ -540,6 +589,31 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     keys: steps.flatMap((s) => s.keys),
     shortcuts: steps.flatMap((s) => s.shortcuts),
   };
+}
+
+/**
+ * Rings the pointer never comes near while they show: the eye follows the
+ * pointer, so a ring it does not reach is easy to miss. Distances in screen
+ * CSS px from the pointer's tip to the ringed box; rings without guide
+ * (a focus with rest: false) are exempt. Returns [{ step, ring, distance }].
+ */
+export function ringsAwayFromCursor(plan, near = RULES.cursorNear) {
+  const away = [];
+  for (const s of plan.steps) {
+    for (const r of s.rings) {
+      if (!r.guide) continue;
+      let best = Infinity;
+      for (let f = r.from; f < r.to && best > near; f++) {
+        const p = cursorAt(plan, sourceAt(plan, f));
+        if (!p) continue;
+        const dx = Math.max(r.box.x - p.x, 0, p.x - r.box.x - r.box.width);
+        const dy = Math.max(r.box.y - p.y, 0, p.y - r.box.y - r.box.height);
+        best = Math.min(best, Math.hypot(dx, dy));
+      }
+      if (best > near) away.push({ step: s.id, ring: r, distance: best });
+    }
+  }
+  return away;
 }
 
 // ---------------------------------------------------------------- outputs

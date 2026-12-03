@@ -41,7 +41,7 @@ Done when the human has approved the storyboard. Capture nothing before then.
 ## 2. Capture
 
 1. Prepare the app so every capture starts from the same state: the account's interface language matches the captions, first-run dialogs are dismissed, and a reset command (`CAPTURE_RESET`) restores the data the video changes. When the app is Odoo, read [Odoo](references/apps/odoo.md) first.
-2. Write `capture/capture.mjs`: one `cap.step(id, …)` per storyboard step, in storyboard order, acting through the helper (`click`, `type`, `press`, `hover`, `focus`, `scroll`, `wait`, `goto`). The API, its pacing and the timeline format are in [capture](references/capture.md).
+2. Write `capture/capture.mjs`: one `cap.step(id, …)` per storyboard step, in storyboard order, acting through the helper (`click`, `type`, `press`, `hover`, `focus`, `park`, `scroll`, `wait`, `goto`). An orientation step only rings what its caption names (`cap.focus(…, { ring: true })`). The API, its pacing and the timeline format are in [capture](references/capture.md).
 3. Run `npm run capture`.
 
 Done when the capture reports every storyboard step captured and `npm run check` shows no `capture` or `picture` error.
@@ -58,7 +58,8 @@ Done when `npm run check` shows no `picture`, `captions` or `rhythm` error.
 2. Run `npm run stills` and view `out/contact-sheet.jpg` as an image: one still per step at its key frame, and one per card. Judge each still against these questions, and open the full-size file in `out/stills/` when one is unclear:
    - Is the target whole, sharp and clear of the caption panel?
    - Is the spotlight on the element in use, and the cursor where the action is?
-   - Does the caption say one thing, with its UI label written as on screen?
+   - Is the cursor on, or right beside, every ringed element, resting on empty space rather than on the words the caption names? The eye follows the cursor. `npm run check` warns (`[cursor]`) when it never comes near a ring.
+   - Does the caption say one thing, with its UI label written as on screen, without narrating what the viewer sees happen?
    - Is anything on screen that the viewer should not see, such as notices or personal data? Hide it with the capture's `hide` option.
    - Can each card be read at a glance?
 3. Fix the storyboard, the capture or `brand.json`, re-run what changed, and repeat from 1.
@@ -76,9 +77,9 @@ Done when the probe reports no error and the render sheet shows nothing the stil
 
 `npm run check` and the probe enforce these. The numbers live in `RULES` and `PACES` in `src/plan.js`.
 
-- **Picture:** 1080p at 60 fps from a capture at device scale factor 2, so text stays sharp at zoom 2. Zoom stays between 1 and 2 and never crops the target.
+- **Picture:** 1080p at 60 fps from a capture at device scale factor 2, so text stays sharp at zoom 2. Zoom stays between 1 and 2 and never crops the target. The caption stays at the bottom: a target at the bottom of the screen is framed above it.
 - **Captions:** at least 32 px at 1080p, inside a 5 % safe margin, AA contrast (4.5:1). Each stays on screen for its reading time: at the relaxed pace 1.5 s plus 1 s per 2.2 words (about 130 words a minute), at the brisk pace 1 s plus 1 s per three words. One idea per caption; a UI label as it appears on screen, in bold.
-- **Rhythm:** at the relaxed pace, a caption that announces an action shows on a still frame for half its reading time (2.5 s at most) before the cursor sets off. After a click, 1.2 s (relaxed) or 0.6 s (brisk) passes before the camera moves. No still stretch lasts over 2 s without a caption.
+- **Rhythm:** at the relaxed pace, a caption that announces an action is read on a still frame for half its reading time (2.5 s at most) before the action lands, once the cursor has reached the element. After a click, 1.2 s (relaxed) or 0.6 s (brisk) passes before the camera moves. No still stretch lasts over 2 s without a caption.
 - **Pace:** chapters of 60 to 120 seconds at the relaxed pace, 60 to 90 at the brisk pace.
 - **Sound:** UI sounds only (a click per click, a tick per key), mixed low: peaks at or below −6 dBFS. No voice, no music.
 

@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildPlan, cameraAt, highlightAt, outputAt, PACES, readingTime, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, cameraAt, highlightAt, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -125,6 +125,87 @@ test('a ringed result stays to the end of its step, for at least resultMin', () 
   const result = s.rings.at(-1);
   assert.equal(result.to, s.to);
   assert.ok((result.to - outputAt(p, 5.5)) / fps >= PACES.relaxed.resultMin - 1 / fps);
+});
+
+test('an orientation step acts on nothing: no read-first lead, held until its caption is read, its ring to its end', () => {
+  const area = box(200, 200, 1200, 600);
+  const p = buildPlan({ storyboard, timeline: oneStep([{ type: 'focus', ring: true, start: 0.3, end: null, box: area, label: '' }]), brand });
+  const s = p.steps.find((x) => x.id === 's1');
+  assert.equal(s.lead, 0);
+  assert.ok((s.to - s.from) / fps >= readingTime(storyboard.chapters[0].steps[0].caption, PACES.relaxed) - 1 / fps);
+  assert.equal(s.rings[0].to, s.to);
+  assert.equal(s.rings[0].guide, true);
+});
+
+test('the read-first pause waits until the pointer has reached the element, and the step lasts as long', () => {
+  const target = box(300, 600, 200, 40);
+  const actions = [{ type: 'focus', ring: true, start: 0.3, end: null, box: target, label: '' }, click(1.5, 2, target)];
+  const before = buildPlan({ storyboard, timeline: oneStep(actions), brand });
+  const tl = oneStep(actions);
+  tl.steps[0].readAt = 1.2; // the pointer rested beside the element (cap.focus with a ring)
+  const p = buildPlan({ storyboard, timeline: tl, brand });
+  const s = p.steps.find((x) => x.id === 's1');
+  const pieces = p.pieces.filter((x) => x.step === 's1');
+  assert.deepEqual(pieces.slice(0, 3).map((x) => x.kind), ['play', 'lead', 'play']);
+  assert.equal(pieces[1].src, 1.2);
+  assert.equal(s.leadFrom, pieces[1].from);
+  // The ring starts as the pointer sets off, before the pause.
+  assert.equal(s.rings[0].from, outputAt(p, 0.3));
+  assert.ok(s.rings[0].from < s.leadFrom);
+  // The pause moved, it did not grow: same length, same click time.
+  const old = before.steps.find((x) => x.id === 's1');
+  assert.equal(s.to - s.from, old.to - old.from);
+  assert.equal(s.clicks[0].f, old.clicks[0].f);
+  assert.equal(old.leadFrom, old.from);
+  // A pointer move after the step's first action (to a ring on its result) is not where the pause goes.
+  const late = oneStep([{ type: 'press', start: 0.5, end: 0.5, t: 0.5, keys: 'Enter', box: target, label: 'Enter' }, { type: 'focus', ring: true, start: 0.8, end: null, box: target, label: '' }]);
+  late.steps[0].readAt = 1.4;
+  const q = buildPlan({ storyboard, timeline: late, brand });
+  assert.equal(q.pieces.find((x) => x.step === 's1').kind, 'lead');
+});
+
+test('the pointer guides the eye: a ring it never comes near is reported, unless the focus says rest: false', () => {
+  const target = box(300, 600, 200, 40);
+  const focus = (extra = {}) => ({ type: 'focus', ring: true, start: 0.3, end: null, box: target, label: '', ...extra });
+  const withCursor = (actions, cursor) => {
+    const tl = oneStep(actions);
+    tl.steps[0].cursor = cursor;
+    return buildPlan({ storyboard, timeline: tl, brand });
+  };
+  const far = [[0, 1500, 200], [5.9, 1500, 200]];
+  const away = ringsAwayFromCursor(withCursor([focus()], far));
+  assert.equal(away.length, 1);
+  assert.ok(away[0].distance > RULES.cursorNear);
+  // It sets off with the ring and rests 24 px right of the element.
+  assert.deepEqual(ringsAwayFromCursor(withCursor([focus()], [[0.3, 1500, 200], [1.1, 524, 620], [5.9, 524, 620]])), []);
+  // Left where it is on purpose: a notice across the screen.
+  assert.deepEqual(ringsAwayFromCursor(withCursor([focus({ rest: false })], far)), []);
+  // rest: false, then a click on the same element: the click brings the pointer, so the merged ring guides.
+  const merged = withCursor([focus({ rest: false }), click(1, 2, target)], far);
+  assert.equal(merged.steps[0].rings.length, 1);
+  assert.equal(merged.steps[0].rings[0].guide, true);
+});
+
+test('a ring measured on words is compact', () => {
+  const p = buildPlan({ storyboard, timeline: oneStep([{ type: 'focus', ring: true, start: 0.3, end: null, box: box(300, 600, 120, 26), label: 'today.', measured: true }, click(1.5, 2, box(900, 600, 80, 30))]), brand });
+  assert.equal(p.steps[0].rings[0].compact, true);
+  assert.equal(p.steps[0].rings[1].compact, false);
+});
+
+test('the caption stays at the bottom: a notice at the bottom of the screen is framed above it', () => {
+  const notice = box(800, 1040, 90, 18);
+  const tl = oneStep([{ type: 'press', start: 0.5, end: 0.5, t: 0.5, keys: 'ControlOrMeta+s', box: null, label: '' }, { type: 'focus', ring: true, start: 1, end: null, box: notice, label: 'Saved', rest: false }]);
+  tl.steps[0].target = notice;
+  const p = buildPlan({ storyboard, timeline: tl, brand });
+  const s = p.steps[0];
+  assert.equal(s.captionPosition, 'bottom');
+  assert.ok(p.captions.every((c) => c.position === 'bottom'));
+  assert.equal(s.cam.low, true);
+  const settled = s.from + Math.round(p.cameraDuration * fps);
+  const seen = projectBox(cameraAt(p, settled), boxToStage(p.geo, notice));
+  assert.ok(seen.y >= 0 && seen.y + seen.height <= RULES.height - brand.layout.captionBand, 'the notice is above the caption band');
+  // A target the usual framing shows clear of the caption keeps it.
+  assert.ok(!plan.steps.some((x) => x.cam.low));
 });
 
 test('a spotlight run ends at a loading cut, so the new page gets its own entrance', () => {

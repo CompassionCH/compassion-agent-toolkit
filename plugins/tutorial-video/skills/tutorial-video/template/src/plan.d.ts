@@ -3,13 +3,16 @@
 
 export type Box = { x: number; y: number; width: number; height: number };
 export type Point = { x: number; y: number };
-export type Camera = { z: number; cx: number; cy: number };
-export type Geometry = { k: number; sw: number; sh: number; ox: number; oy: number };
+/** low: framed below the usual limit, so a target at the screen's bottom edge shows above the caption. */
+export type Camera = { z: number; cx: number; cy: number; low?: boolean };
+/** band: the caption band's height in frame px (brand.layout.captionBand). */
+export type Geometry = { k: number; sw: number; sh: number; ox: number; oy: number; band: number };
 
 export type Piece = { kind: string; step?: string; chapter?: number; from: number; duration: number; src: number; freeze: boolean };
 export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; index?: number };
 export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
-export type Ring = { box: Box; from: number; to: number; hit: number | null };
+/** guide: the pointer is meant to come to the ring (not a focus with rest: false). compact: measured on words. */
+export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean };
 export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
 export type Shortcut = { f: number; keys: string[] };
@@ -28,6 +31,8 @@ export type Step = {
   shortcuts: Shortcut[];
   hold: number;
   lead: number;
+  /** Output frame where the read-first pause starts: once the pointer has reached the element, or the step's start. */
+  leadFrom: number;
   natural: number;
   targetSeconds?: number;
 };
@@ -71,7 +76,10 @@ export const RULES: {
   contrastMin: number;
   frozenMax: number;
   chapterMin: number;
+  cursorNear: number;
 };
+export const ACTS: string[];
+export const KINDS: string[];
 export type Pace = {
   name?: string;
   captionBase: number;
@@ -108,6 +116,7 @@ export function sourceAt(plan: Plan, f: number): number;
 export function outputAt(plan: Plan, t: number): number;
 export function cursorAt(plan: Plan, t: number): Point | null;
 export function highlightAt(plan: Plan, f: number, glide?: number): { run: HighlightRun; ring: Ring; box: Box } | null;
+export function ringsAwayFromCursor(plan: Plan, near?: number): { step: string; ring: Ring; distance: number }[];
 export function buildPlan(input: { storyboard: unknown; timeline: unknown; brand: unknown; lang?: string }): Plan;
 export function toSrt(plan: Plan): string;
 export function toChapters(plan: Plan, introTitle: string): string;

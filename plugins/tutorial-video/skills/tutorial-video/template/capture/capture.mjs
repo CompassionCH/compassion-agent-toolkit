@@ -21,9 +21,10 @@ await cap.step('sign-in', async () => {
   await cap.click(page.getByRole('button', { name: 'Sign in' }), { navigates: true });
 });
 
+// An orientation step: it rings what its caption names and acts on nothing; the
+// pointer rests beside the area's first useful item while the caption is read.
 await cap.step('home', async () => {
-  await cap.focus('main');
-  await cap.wait(1.2);
+  await cap.focus('main', { ring: true, rest: { target: page.getByRole('link', { name: 'Notes' }) } });
 });
 
 await cap.step('open-notes', async () => {
