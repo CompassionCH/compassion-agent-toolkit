@@ -63,6 +63,8 @@ export const PACES = {
     holdAfterClick: 1.2, // seconds between a click and the next camera move
     resultMin: 2.5, // seconds a ringed result (cap.focus with ring) stays on screen
     camera: 1.2, // seconds per camera move
+    overview: 0.8, // seconds a new place shows whole, its ring on, before the camera closes in
+    open: 0.8, // seconds of still, wide screen after a card, before the first caption
     chapterMax: 120,
     // leadIn stays short: the cursor sets off while the camera moves, and the read-first lead holds once both have arrived.
     capture: { charsPerSecond: 7, leadIn: 0.3, beforeClick: 0.45, afterClick: 1.3, afterType: 0.9, afterPress: 1, afterLoad: 1.2, dwell: 1, moveMin: 0.6, moveMax: 1.3, pxPerSecond: 1300, scroll: 1.3 },
@@ -75,6 +77,8 @@ export const PACES = {
     holdAfterClick: 0.6,
     resultMin: 1.5,
     camera: 0.9,
+    overview: 0.5,
+    open: 0.5,
     chapterMax: 90,
     capture: {},
   },
@@ -348,7 +352,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   const tx = texts(storyboard, lang);
   const pace = paceOf(storyboard);
   const geo = stageGeometry(brand, timeline.app.viewport);
-  const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
+  const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, open: pace.open, ...(brand.timing ?? {}) };
   const camDuration = brand.camera?.duration ?? pace.camera;
   const cuts = timeline.cuts ?? [];
   const byId = new Map(timeline.steps.map((s) => [s.id, s]));
@@ -456,6 +460,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       push({ kind: 'card-out', chapter: ci, freezeAt: prevEnd }, timing.chapterCard / 2);
       push({ kind: 'card-in', chapter: ci, freezeAt: c.steps[0].srcStart }, timing.chapterCard / 2);
     }
+    // After a card, the screen first shows whole and still, without a
+    // caption: no caption or camera move starts while the card fades.
+    if ((ci === 0 || timing.chapterCard > 0) && timing.open > 0) push({ kind: 'open', chapter: ci, freezeAt: c.steps[0].srcStart }, timing.open);
     for (const s of c.steps) {
       s.outStart = t;
       s.leadOut = t;
@@ -528,19 +535,26 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const position = 'bottom';
     // Only when that helps: a target too tall to clear the caption at any
     // framing keeps the usual one, as it did before.
-    let cam = cameraFor(brand, geo, s.cap.target, camOpts);
-    if (s.cap.target) {
-      const band = captionBandRect(brand, 'bottom');
-      const seen = (c) => projectBox(c, boxToStage(geo, s.cap.target));
-      if (overlaps(seen(cam), band)) {
-        // A wide shot moves the whole screen up just enough; a close-up frames the target above the caption.
-        const lift = seen(cam).y + seen(cam).height + (brand.layout?.targetPadding ?? 40) - band.y;
-        const low = camOpts.mode === 'wide' ? clampCam({ ...cam, cy: cam.cy + lift / cam.z }, geo, true) : cameraFor(brand, geo, s.cap.target, { ...camOpts, low: true });
-        const b = seen(low);
-        const inFrame = b.x >= -0.5 && b.y >= -0.5 && b.x + b.width <= RULES.width + 0.5 && b.y + b.height <= RULES.height + 0.5;
-        if (inFrame && !overlaps(b, band)) cam = low;
+    const frameFor = (mode) => {
+      const opts = { ...camOpts, mode };
+      let cam = cameraFor(brand, geo, s.cap.target, opts);
+      if (s.cap.target) {
+        const band = captionBandRect(brand, 'bottom');
+        const seen = (c) => projectBox(c, boxToStage(geo, s.cap.target));
+        if (overlaps(seen(cam), band)) {
+          // A wide shot moves the whole screen up just enough; a close-up frames the target above the caption.
+          const lift = seen(cam).y + seen(cam).height + (brand.layout?.targetPadding ?? 40) - band.y;
+          const low = mode === 'wide' ? clampCam({ ...cam, cy: cam.cy + lift / cam.z }, geo, true) : cameraFor(brand, geo, s.cap.target, { ...opts, low: true });
+          const b = seen(low);
+          const inFrame = b.x >= -0.5 && b.y >= -0.5 && b.x + b.width <= RULES.width + 0.5 && b.y + b.height <= RULES.height + 0.5;
+          if (inFrame && !overlaps(b, band)) cam = low;
+        }
       }
-    }
+      return cam;
+    };
+    const cam = frameFor(camOpts.mode);
+    // The same screen whole: where the step opens when the camera closes in on a new place.
+    const overview = frameFor('wide');
     // Rings: one per element in use; consecutive actions on one element merge.
     // After a read-first lead, the ring of the step's first action shows
     // during the lead: the viewer sees where to look before the cursor goes
@@ -580,6 +594,17 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     // The step's label (the element's name, or where a value comes from) goes on its last ring.
     const label = tx.label(s.sb);
     if (label && rings.length) rings.at(-1).label = label;
+    // Where the step first acts, and where a click or an address loads another view.
+    const acting = s.cap.actions.find((a) => ACTS.includes(a.type) && a.type !== 'goto');
+    const navAt = (a) => {
+      if (a.type === 'goto') return outputAt(base, a.start);
+      if (a.type !== 'click') return null;
+      // Timelines captured before click recorded nav: a loading cut right after the click.
+      const cut = cuts.find(([x]) => x >= a.t && x - a.t < 1.5);
+      if (!a.nav && !cut) return null;
+      return cut ? outputAt(base, cut[0]) : outputAt(base, a.t) + F(0.3);
+    };
+    const nav = s.cap.actions.map(navAt).find((f) => f != null) ?? null;
     return {
       id: s.sb.id,
       chapter: ci,
@@ -588,6 +613,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       caption: s.caption,
       captionPosition: position,
       cam,
+      overview,
+      actFrom: acting ? outputAt(base, acting.t ?? acting.keys?.[0] ?? acting.start) : null,
+      nav,
       target: s.cap.target,
       rings,
       clicks: s.cap.actions.filter((a) => a.type === 'click').map((a) => ({ f: outputAt(base, a.t), x: a.at[0], y: a.at[1] })),
@@ -616,10 +644,51 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const card = cards.find((k) => k.kind === 'chapter' && k.index === c.index);
     if (card) keys.push({ f: Math.round((card.from + card.to) / 2), cam: WIDE, snap: true });
   }
+  // Overview first: a step that closes in on a place the viewer has not just
+  // seen zoomed (a new chapter, a new view, another area of the screen)
+  // opens on the whole screen with its ring on, then zooms in before it acts.
+  // The camera stays zoomed only when the next target is inside the current
+  // close-up; it pulls back to the whole screen as a click or an address
+  // loads another view, and between two distant places it goes through the
+  // whole screen instead of panning zoomed in.
+  const zoomed = (c) => c.z > 1.05;
+  const sameCam = (a, b) => a && Math.abs(a.z - b.z) < 0.01 && Math.hypot(a.cx - b.cx, a.cy - b.cy) < 4;
+  const inView = (c, target) => {
+    const v = viewOf(c);
+    const b = boxToStage(geo, target);
+    return b.x >= v.x - 1 && b.y >= v.y - 1 && b.x + b.width <= v.x + v.w + 1 && b.y + b.height <= v.y + v.h + 1;
+  };
+  /** Steps that close in on a new place without time to show it whole first. */
+  const straightIn = [];
+  let last = WIDE;
   let prev = null;
+  const move = (f, cam, extra) => {
+    if (!sameCam(last, cam)) keys.push({ f, cam, duration: camDuration, ...extra });
+    last = cam;
+  };
   for (const s of steps) {
-    const same = prev && prev.chapter === s.chapter && Math.abs(prev.cam.z - s.cam.z) < 0.01 && Math.hypot(prev.cam.cx - s.cam.cx, prev.cam.cy - s.cam.cy) < 4;
-    if (!same) keys.push({ f: s.from, cam: s.cam, duration: camDuration, step: s.id });
+    const chapterStart = !prev || prev.chapter !== s.chapter;
+    if (chapterStart && cards.some((k) => k.kind === 'chapter' && k.index === s.chapter)) last = WIDE;
+    const sameView = prev && !chapterStart && prev.nav == null;
+    const stays = sameView && zoomed(last) && s.target && inView(last, s.target);
+    // A wide step before it already showed the screen whole with this element ringed.
+    const shown = sameView && !zoomed(last) && s.target && prev.rings.some((r) => overlaps(r.box, s.target));
+    if (!zoomed(s.cam) || !s.target || stays || shown) move(s.from, s.cam, { step: s.id });
+    else {
+      const travel = zoomed(last) || !sameCam(last, s.overview) ? F(camDuration) : 0;
+      const want = Math.max(s.from + travel, s.rings[0]?.from ?? s.from) + F(pace.overview);
+      // Close enough to land as the action does: the spring has mostly arrived by 60 % of its time.
+      const latest = (s.actFrom ?? s.to - F(pace.resultMin)) - F(camDuration * 0.6);
+      if (want <= latest) {
+        move(s.from, s.overview, { step: s.id });
+        move(want, s.cam, { step: s.id });
+      } else {
+        move(s.from, s.cam, { step: s.id });
+        straightIn.push(s.id);
+      }
+    }
+    // Never zoomed in across a change of view: the new view shows whole.
+    if (s.nav != null && s.nav < s.to && zoomed(last)) move(s.nav, WIDE, { nav: true, step: s.id });
     prev = s;
   }
 
@@ -648,6 +717,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     captions,
     highlights,
     cameraKeys: keys.sort((a, b) => a.f - b.f),
+    straightIn,
     clicks: steps.flatMap((s) => s.clicks),
     keys: steps.flatMap((s) => s.keys),
     shortcuts: steps.flatMap((s) => s.shortcuts),

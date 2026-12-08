@@ -144,10 +144,14 @@ if (!plan) {
 
   // Rhythm: a hold after each click before the camera moves.
   const moves = plan.cameraKeys.filter((k) => !k.snap);
+  // A pull-back as a click loads another view is exempt: the new view shows whole at once.
   for (const c of plan.clicks) {
-    const next = moves.find((k) => k.f > c.f);
+    const next = moves.find((k) => k.f > c.f && !k.nav);
     if (next && (next.f - c.f) / fps < pace.holdAfterClick - 1e-6) err('rhythm', `the camera moves ${s2((next.f - c.f) / fps)} s after the click at ${s2(c.f / fps)} s; hold at least ${pace.holdAfterClick} s`);
   }
+
+  // Camera: a new place shows whole before the camera closes in.
+  for (const id of plan.straightIn) warn('camera', `step "${id}" closes in on a place the viewer has not seen whole, with no time to show it first: give it more time, or a wide step before it`);
 
   // Rhythm: no still stretch over 2 s without a caption.
   const moving = new Uint8Array(plan.durationInFrames);

@@ -79,9 +79,19 @@ A video that only says what to click teaches the clicks, not the app. Where a sc
 
 ## Showing cause and effect
 
-- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` orientation step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it.
+- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` orientation step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it. The camera follows the same idea at every step: see [Framing](#framing).
 - **A value, then where it shows.** When a step sets a value that shows somewhere else (a web page, a report, a list), follow it with a step that goes there (`cap.goto`, or the menu the viewer would use) and one that rings the value (`cap.focus(…, { ring: true })`), captioned with where it comes from: "The **Banner text** shows under the dates."
 - **Before and after.** When an action makes something appear or disappear (a line, a button, a section), let the viewer see that place before and after. A step has one framing, and `cap.focus` sets it for the whole step, so either give the "before" a short step of its own (`cap.focus(place)`, captioned with what is there now), or focus the action's step on a container that holds both the control and the place that changes.
+
+## Framing
+
+The viewer must always know where on the page they are. Plan the camera of each step from the step before it and the step after it.
+
+1. **Overview, then zoom, then out.** Each step first shows the whole screen with a ring on the element, then zooms in on it, then zooms back out. Never open a step already zoomed on a small element the viewer cannot place on the page. The usual pair: a `wide` orientation step that rings the element (`<id>-where`, `cap.focus(…, { ring: true })`), then the step that zooms in and acts, both with the same caption so they read as one. The composition opens a step wide by itself when nothing before it showed the place whole, if the step leaves time for it; `npm run check` warns (`[camera]`) when it does not.
+2. **Decide the zoom per transition, from the next step.** When the click sends the viewer to another page, another view or another area of the page, zoom out first, or cut to the overview of the new page. Stay zoomed in only when the next action is inside the same zoomed area. The composition pulls back to the whole screen as a click or an address loads another view (a `navigates` or `until` click, a `goto`).
+3. **No pan while zoomed in.** Never move a close-up across the page: it reads as a moving view the eye cannot follow. Go wide, then zoom in on the new place; the composition does so between two places that are not in the same close-up.
+4. **Scroll wide, then zoom.** A scroll while the camera zooms reads as a jump. Bring the element into view in a `wide` step without action, by script and smoothly (see the scroll note in [Odoo](apps/odoo.md)), before any step zooms in. This holds for the first step too: the first frame after the title card is what the recording starts on, so scroll there before the first close-up.
+5. **A clean start.** After the title card, the screen shows still and whole for a moment (`PACES.<pace>.open`, or `brand.json` `timing.open`), with no caption, before the first step starts. Check the first seconds of the render for a caption, a scroll or a zoom that flashes by.
 
 ## Translations
 

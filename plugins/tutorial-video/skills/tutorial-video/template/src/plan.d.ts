@@ -24,6 +24,8 @@ export type Step = {
   caption: string;
   captionPosition: 'top' | 'bottom';
   cam: Camera;
+  /** The same screen whole: where the step opens when the camera closes in on a new place. */
+  overview: Camera;
   target: Box | null;
   rings: Ring[];
   clicks: Click[];
@@ -35,9 +37,14 @@ export type Step = {
   leadFrom: number;
   natural: number;
   targetSeconds?: number;
+  /** Output frame of the step's first action (not a goto), or null. */
+  actFrom: number | null;
+  /** Output frame where a click or an address loads another view, or null. */
+  nav: number | null;
 };
 export type Caption = { text: string; from: number; to: number; chapter: number; position: 'top' | 'bottom' };
-export type CameraKey = { f: number; cam: Camera; snap?: boolean; duration?: number; step?: string };
+/** nav: the pull-back as a click loads another view, exempt from the hold after a click. */
+export type CameraKey = { f: number; cam: Camera; snap?: boolean; duration?: number; step?: string; nav?: boolean };
 
 export type Plan = {
   fps: number;
@@ -59,6 +66,8 @@ export type Plan = {
   captions: Caption[];
   highlights: HighlightRun[];
   cameraKeys: CameraKey[];
+  /** Steps that close in on a new place with no time to show it whole first (`npm run check` warns). */
+  straightIn: string[];
   clicks: Click[];
   keys: number[];
   shortcuts: Shortcut[];

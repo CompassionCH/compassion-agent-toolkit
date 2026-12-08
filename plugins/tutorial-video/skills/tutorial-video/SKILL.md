@@ -34,7 +34,7 @@ Done when `npm run check` reports no `brand`, `contrast` or `audio` error, and t
 
 ## 1. Storyboard, approved before any capture
 
-Write `storyboard.json`: the pace, chapters, steps, one caption per step, target seconds, and camera hints. When the app is Odoo, read [Odoo](references/apps/odoo.md) first: it says how to name its labels and where a field's value shows. Its format and the caption rules are in [storyboard](references/storyboard.md). Set the pace from who watches: `relaxed` (the default) for beginners and non-technical viewers, `brisk` only when the human says the viewers already know the app. Run `npm run storyboard`, show the human `out/storyboard.md`, and revise until they approve it.
+Write `storyboard.json`: the pace, chapters, steps, one caption per step, target seconds, and camera hints, following the [framing rules](references/storyboard.md#framing): overview, then zoom, then out. When the app is Odoo, read [Odoo](references/apps/odoo.md) first: it says how to name its labels and where a field's value shows. Its format and the caption rules are in [storyboard](references/storyboard.md). Set the pace from who watches: `relaxed` (the default) for beginners and non-technical viewers, `brisk` only when the human says the viewers already know the app. Run `npm run storyboard`, show the human `out/storyboard.md`, and revise until they approve it.
 
 Done when the human has approved the storyboard. Capture nothing before then.
 
@@ -57,6 +57,7 @@ Done when `npm run check` shows no `picture`, `captions` or `rhythm` error.
 1. Run `npm run check` and fix every `ERROR`. A `WARN` needs a reason to stay.
 2. Run `npm run stills` and view `out/contact-sheet.jpg` as an image: one still per step at its key frame, and one per card. Judge each still against these questions, and open the full-size file in `out/stills/` when one is unclear:
    - Is the target whole, sharp and clear of the caption panel?
+   - Is every step framed overview → zoom → out, and no zoom kept across a navigation or a jump to another area? No pan while zoomed in, no scroll during a zoom, and nothing flashing by after the title card (see [Framing](references/storyboard.md#framing)). `npm run check` warns (`[camera]`) when a step closes in on a place it never showed whole.
    - Is the spotlight on the element in use, and the cursor where the action is?
    - Is the cursor on, or right beside, every ringed element, resting on empty space rather than on the words the caption names (a click lands on its button, so the pause before it holds there)? The eye follows the cursor. `npm run check` warns (`[cursor]`) when it never comes near a ring.
    - Does the caption say one thing, with its UI label written as on screen, without narrating what the viewer sees happen?

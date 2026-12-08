@@ -264,10 +264,10 @@ test('a cut removes its source time from the video', () => {
   assert.equal(outputAt(plan, 4), outputAt(plan, 5));
 });
 
-test("the camera holds the pace's time after a click before moving", () => {
+test("the camera holds the pace's time after a click before moving, except to pull back as the view changes", () => {
   const moves = plan.cameraKeys.filter((k) => !k.snap);
   for (const c of plan.clicks) {
-    const next = moves.find((k) => k.f > c.f);
+    const next = moves.find((k) => k.f > c.f && !k.nav);
     if (next) assert.ok((next.f - c.f) / fps >= plan.pace.holdAfterClick, `${(next.f - c.f) / fps}`);
   }
 });
@@ -460,4 +460,100 @@ test('the cursor check judges a ring only while the spotlight is on it', () => {
   tl.steps[0].cursor = [[0, 1500, 820], [2.5, 1500, 820], [3, 400, 320], [5.9, 400, 320]];
   const away = ringsAwayFromCursor(buildPlan({ storyboard, timeline: tl, brand }));
   assert.deepEqual(away.map((x) => x.ring.box), [a]);
+});
+
+// Camera rules: overview first, never zoomed across a change of view, no zoomed pan between distant places.
+const camStoryboard = {
+  title: 'C',
+  lang: 'en',
+  intro: { title: 'Intro' },
+  outro: { title: 'Done' },
+  chapters: [
+    {
+      id: 'c',
+      title: 'Camera',
+      steps: [
+        { id: 'menu', caption: 'Choose **Pictures**.' },
+        { id: 'field', caption: 'Type the name.' },
+        { id: 'next', caption: 'Choose **Add**.' },
+        { id: 'far', caption: 'Choose **Save**.' },
+      ],
+    },
+  ],
+};
+const camTimeline = {
+  app: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 },
+  video: { file: 'capture/screen.mp4', width: 3840, height: 2160, fps: 60, duration: 13 },
+  frames: [0],
+  cuts: [],
+  steps: [
+    { id: 'menu', start: 0, end: 3, target: box(100, 100, 120, 40), actions: [{ type: 'click', start: 0.3, end: 1.5, t: 1.5, at: [160, 120], box: box(100, 100, 120, 40), label: 'Pictures', nav: true }], shortcuts: [], cursor: [[0, 900, 500], [1.4, 160, 120]] },
+    { id: 'field', start: 3, end: 7, target: box(1300, 600, 120, 40), actions: [{ type: 'type', start: 4, end: 6, box: box(1300, 600, 120, 40), keys: [5.5, 5.6, 5.7], label: '' }], shortcuts: [], cursor: [[3, 160, 120], [4.8, 1360, 620]] },
+    { id: 'next', start: 7, end: 9, target: box(1300, 660, 80, 30), actions: [{ type: 'click', start: 7.2, end: 8.4, t: 8.4, at: [1340, 675], box: box(1300, 660, 80, 30), label: 'Add' }], shortcuts: [], cursor: [[7, 1360, 620], [8.3, 1340, 675]] },
+    { id: 'far', start: 9, end: 13, target: box(100, 300, 80, 30), actions: [{ type: 'click', start: 10, end: 11.2, t: 11.2, at: [140, 315], box: box(100, 300, 80, 30), label: 'Save' }], shortcuts: [], cursor: [[9, 1340, 675], [11, 140, 315]] },
+  ],
+};
+const camPlan = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand });
+const stepOf = (id) => camPlan.steps.find((s) => s.id === id);
+const keysOf = (id) => camPlan.cameraKeys.filter((k) => k.step === id && !k.nav);
+
+test('a click that loads another view pulls the camera back to the whole screen', () => {
+  const menu = stepOf('menu');
+  const nav = camPlan.cameraKeys.find((k) => k.nav);
+  assert.ok(nav, 'a pull-back key');
+  assert.equal(nav.cam.z, 1);
+  assert.ok(nav.f > menu.clicks[0].f && nav.f < menu.to);
+});
+
+test('overview first: a new place shows whole with its ring on, then the camera closes in before the step acts', () => {
+  const field = stepOf('field');
+  const k = keysOf('field');
+  const zoom = k.find((x) => x.cam.z > 1.05);
+  assert.ok(zoom, 'a zoom-in key');
+  assert.ok(cameraAt(camPlan, field.from).z <= 1.0001, 'the step opens wide');
+  assert.ok(zoom.f >= field.rings[0].from + Math.round(camPlan.pace.overview * fps), 'the ring shows whole first');
+  assert.ok(zoom.f <= field.actFrom, 'zoomed before it acts');
+  assert.deepEqual(camPlan.straightIn, []);
+});
+
+test('the camera stays zoomed for a target inside the close-up, and goes through the whole screen to a distant one', () => {
+  const next = stepOf('next');
+  const far = stepOf('far');
+  for (let f = next.from; f < next.to; f++) assert.ok(cameraAt(camPlan, f).z > 1.05, 'still zoomed in the same area');
+  assert.ok(keysOf('far').some((k) => k.cam.z <= 1.0001 && k.f === far.from), 'out to the whole screen first');
+  const minZ = Math.min(...Array.from({ length: far.to - far.from }, (_, i) => cameraAt(camPlan, far.from + i).z));
+  assert.ok(minZ < 1.01, `${minZ}`);
+});
+
+test('a step too short to show a new place first is reported', () => {
+  const short = structuredClone(camTimeline);
+  short.steps[1].actions[0].start = 3.05;
+  short.steps[1].actions[0].keys = [3.1, 3.2];
+  const p = buildPlan({ storyboard: { ...camStoryboard, pace: 'brisk' }, timeline: short, brand });
+  assert.ok(p.straightIn.includes('field'));
+});
+
+test('after each card the screen shows still and whole before the first caption', () => {
+  const opens = plan.pieces.filter((p) => p.kind === 'open');
+  assert.equal(opens.length, 2, 'after the intro and after the chapter card');
+  for (const o of opens) {
+    assert.ok(!plan.captions.some((c) => c.from < o.from + o.duration && c.to > o.from), 'no caption over it');
+    assert.ok(!plan.cards.some((c) => c.from < o.from + o.duration && c.to > o.from), 'no card over it');
+    assert.equal(cameraAt(plan, o.from).z, 1);
+  }
+  assert.equal(opens[0].duration, Math.round(PACES.relaxed.open * fps));
+});
+
+test('after a wide step that rings the element, the next step closes in at once', () => {
+  const sb = structuredClone(camStoryboard);
+  sb.chapters[0].steps.splice(1, 0, { id: 'field-where', caption: 'The name goes here.', kind: 'orientation', camera: 'wide' });
+  const tl = structuredClone(camTimeline);
+  tl.steps.splice(1, 0, { id: 'field-where', start: 2.5, end: 3, target: box(1300, 600, 120, 40), actions: [{ type: 'focus', start: 2.6, end: 2.6, box: box(1300, 600, 120, 40), ring: true }], shortcuts: [], cursor: [] });
+  const p = buildPlan({ storyboard: sb, timeline: tl, brand });
+  const field = p.steps.find((s) => s.id === 'field');
+  const k = p.cameraKeys.filter((x) => x.step === 'field');
+  assert.equal(k.length, 1);
+  assert.equal(k[0].f, field.from);
+  assert.ok(k[0].cam.z > 1.05);
+  assert.ok(!p.straightIn.includes('field'));
 });
