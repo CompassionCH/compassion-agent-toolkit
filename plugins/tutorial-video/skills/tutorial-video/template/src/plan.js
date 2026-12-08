@@ -63,7 +63,6 @@ export const PACES = {
     holdAfterClick: 1.2, // seconds between a click and the next camera move
     resultMin: 2.5, // seconds a ringed result (cap.focus with ring) stays on screen
     camera: 1.2, // seconds per camera move
-    overview: 0.8, // seconds a new place shows whole, its ring on, before the camera closes in
     open: 0.8, // seconds of still, wide screen after a card, before the first caption
     chapterMax: 120,
     // leadIn stays short: the cursor sets off while the camera moves, and the read-first lead holds once both have arrived.
@@ -77,7 +76,6 @@ export const PACES = {
     holdAfterClick: 0.6,
     resultMin: 1.5,
     camera: 0.9,
-    overview: 0.5,
     open: 0.5,
     chapterMax: 90,
     capture: {},
@@ -373,6 +371,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     s.ranges = ranges;
     s.natural = ranges.reduce((n, [x, y]) => n + y - x, 0);
     s.caption = tx.caption(s.sb);
+    s.read = s.caption;
     s.hold = 0;
     s.lead = 0;
     // Where the read-first pause goes: once the pointer has reached the
@@ -404,13 +403,24 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   // Output seconds the step lasts after source second t.
   const left = (s, t) => s.lead + s.natural + s.hold - outOffset(s, t);
 
+  // Growing captions: a step that continues the one before keeps its text on
+  // screen and adds its own; only the added words need reading time.
+  for (const c of chapters) {
+    c.steps.forEach((s, i) => {
+      const before = c.steps[i - 1];
+      if (!s.sb.continues || !before?.caption || !s.caption) return;
+      s.prefix = before.caption;
+      s.caption = `${before.caption} ${s.read}`;
+    });
+  }
+
   // Caption blocks: consecutive steps with the same text read as one caption.
   const blocks = [];
   for (const c of chapters) {
     let cur = null;
     for (const s of c.steps) {
       if (cur && s.caption && s.caption === cur.text) cur.steps.push(s);
-      else blocks.push((cur = { text: s.caption, steps: [s] }));
+      else blocks.push((cur = { text: s.caption, read: s.read, prefix: s.prefix, steps: [s] }));
     }
   }
 
@@ -420,13 +430,13 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   const acts = (s) => s.sb.kind !== 'orientation' && s.cap.actions.some((a) => ACTS.includes(a.type));
   for (const b of blocks) {
     const s = b.steps.find(acts);
-    if (b.text && s) s.lead = Math.min(pace.readFirstMax, pace.readFirst * readingTime(b.text, pace));
+    if (b.text && s) s.lead = Math.min(pace.readFirstMax, pace.readFirst * readingTime(b.read, pace));
   }
 
   // Holds: a caption stays long enough to read; a click is followed by a
   // pause before the camera moves on.
   for (const b of blocks) {
-    const need = readingTime(b.text, pace) + 0.3;
+    const need = readingTime(b.read, pace) + 0.3;
     const have = b.steps.reduce((n, s) => n + s.lead + s.natural, 0);
     if (need > have) b.steps.at(-1).hold += need - have;
   }
@@ -528,7 +538,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   const cutOut = (t) => (lastCutStart(t) === Infinity ? Infinity : outputAt(base, lastCutStart(t)));
   const steps = flat.map((s) => {
     const ci = chapters.findIndex((c) => c.steps.includes(s));
-    const camOpts = { mode: s.sb.camera ?? (s.cap.target ? 'target' : 'wide'), zoom: s.sb.zoom };
+    // The whole screen unless the step asks to zoom: a ring on the full screen
+    // is enough to show an element; zoom only one too small to see there.
+    const camOpts = { mode: s.sb.camera ?? (s.cap.target && s.sb.zoom != null ? 'target' : 'wide'), zoom: s.sb.zoom };
     // The caption stays at the bottom in every shot: a caption that jumps to
     // the top for a target low on the screen confuses the viewer. Such a
     // target is framed by panning further down instead.
@@ -594,8 +606,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     // The step's label (the element's name, or where a value comes from) goes on its last ring.
     const label = tx.label(s.sb);
     if (label && rings.length) rings.at(-1).label = label;
-    // Where the step first acts, and where a click or an address loads another view.
-    const acting = s.cap.actions.find((a) => ACTS.includes(a.type) && a.type !== 'goto');
+    // Where a click or an address loads another view.
     const navAt = (a) => {
       if (a.type === 'goto') return outputAt(base, a.start);
       if (a.type !== 'click') return null;
@@ -614,7 +625,6 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       captionPosition: position,
       cam,
       overview,
-      actFrom: acting ? outputAt(base, acting.t ?? acting.keys?.[0] ?? acting.start) : null,
       nav,
       target: s.cap.target,
       rings,
@@ -634,7 +644,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     .filter((b) => b.text)
     .map((b) => {
       const st = b.steps.map((s) => steps.find((p) => p.id === s.sb.id));
-      return { text: b.text, from: st[0].from, to: st.at(-1).to, chapter: st[0].chapter, position: st.some((p) => p.captionPosition === 'top') ? 'top' : 'bottom' };
+      return { text: b.text, read: b.read, ...(b.prefix ? { prefix: b.prefix } : {}), from: st[0].from, to: st.at(-1).to, chapter: st[0].chapter, position: st.some((p) => p.captionPosition === 'top') ? 'top' : 'bottom' };
     });
 
   // Camera keys: wide behind each chapter card, then each step's framing.
@@ -644,13 +654,13 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const card = cards.find((k) => k.kind === 'chapter' && k.index === c.index);
     if (card) keys.push({ f: Math.round((card.from + card.to) / 2), cam: WIDE, snap: true });
   }
-  // Overview first: a step that closes in on a place the viewer has not just
-  // seen zoomed (a new chapter, a new view, another area of the screen)
-  // opens on the whole screen with its ring on, then zooms in before it acts.
-  // The camera stays zoomed only when the next target is inside the current
-  // close-up; it pulls back to the whole screen as a click or an address
-  // loads another view, and between two distant places it goes through the
-  // whole screen instead of panning zoomed in.
+  // One emphasis per element: a ring on the whole screen, or a zoom, then
+  // the ring. A step that zooms goes straight in, and its rings wait until
+  // the camera has arrived. The camera stays zoomed only when the next
+  // target lies inside the current close-up; between two places not in one
+  // close-up it goes through the whole screen instead of panning zoomed in,
+  // and it pulls back to the whole screen as a click or an address loads
+  // another view.
   const zoomed = (c) => c.z > 1.05;
   const sameCam = (a, b) => a && Math.abs(a.z - b.z) < 0.01 && Math.hypot(a.cx - b.cx, a.cy - b.cy) < 4;
   const inView = (c, target) => {
@@ -658,8 +668,6 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const b = boxToStage(geo, target);
     return b.x >= v.x - 1 && b.y >= v.y - 1 && b.x + b.width <= v.x + v.w + 1 && b.y + b.height <= v.y + v.h + 1;
   };
-  /** Steps that close in on a new place without time to show it whole first. */
-  const straightIn = [];
   let last = WIDE;
   let prev = null;
   const move = (f, cam, extra) => {
@@ -669,22 +677,20 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   for (const s of steps) {
     const chapterStart = !prev || prev.chapter !== s.chapter;
     if (chapterStart && cards.some((k) => k.kind === 'chapter' && k.index === s.chapter)) last = WIDE;
-    const sameView = prev && !chapterStart && prev.nav == null;
-    const stays = sameView && zoomed(last) && s.target && inView(last, s.target);
-    // A wide step before it already showed the screen whole with this element ringed.
-    const shown = sameView && !zoomed(last) && s.target && prev.rings.some((r) => overlaps(r.box, s.target));
-    if (!zoomed(s.cam) || !s.target || stays || shown) move(s.from, s.cam, { step: s.id });
-    else {
-      const travel = zoomed(last) || !sameCam(last, s.overview) ? F(camDuration) : 0;
-      const want = Math.max(s.from + travel, s.rings[0]?.from ?? s.from) + F(pace.overview);
-      // Close enough to land as the action does: the spring has mostly arrived by 60 % of its time.
-      const latest = (s.actFrom ?? s.to - F(pace.resultMin)) - F(camDuration * 0.6);
-      if (want <= latest) {
-        move(s.from, s.overview, { step: s.id });
-        move(want, s.cam, { step: s.id });
-      } else {
-        move(s.from, s.cam, { step: s.id });
-        straightIn.push(s.id);
+    const sameArea = prev && !chapterStart && prev.nav == null && s.target && inView(last, s.target);
+    let zoomAt = s.from;
+    if (zoomed(last) && zoomed(s.cam) && !sameCam(last, s.cam) && !sameArea) {
+      move(s.from, s.overview, { step: s.id });
+      zoomAt = s.from + F(camDuration);
+    }
+    const zoomsIn = zoomed(s.cam) && !sameCam(last, s.cam);
+    move(zoomAt, s.cam, { step: s.id });
+    if (zoomsIn) {
+      // Zoom, then the ring: no ring on the whole screen that the zoom then moves.
+      const arrived = zoomAt + F(camDuration * 0.6);
+      for (const r of s.rings) {
+        if (r.from >= arrived) continue;
+        r.from = Math.max(r.from, Math.min(arrived, (r.hit ?? r.to) - F(0.3)));
       }
     }
     // Never zoomed in across a change of view: the new view shows whole.
@@ -717,7 +723,6 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     captions,
     highlights,
     cameraKeys: keys.sort((a, b) => a.f - b.f),
-    straightIn,
     clicks: steps.flatMap((s) => s.clicks),
     keys: steps.flatMap((s) => s.keys),
     shortcuts: steps.flatMap((s) => s.shortcuts),

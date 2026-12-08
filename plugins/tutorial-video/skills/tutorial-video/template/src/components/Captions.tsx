@@ -70,22 +70,31 @@ export const Captions: React.FC<{ plan: Plan }> = ({ plan }) => {
       <div style={{ display: 'grid' }}>
         {span.items.map((item, i) => {
           if (frame < item.from - 2 || frame >= item.to + 2) return null;
-          const inFirst = i === 0;
+          // A growing caption keeps the words already on screen and fades in the rest.
+          const grows = Boolean(item.prefix) && span.items[i - 1]?.text === item.prefix;
+          const inFirst = i === 0 || grows;
+          const added = grows ? springIn(frame, item.from, fps, 0.4) : 1;
+          const next = span.items[i + 1];
+          const continued = Boolean(next?.prefix) && next.prefix === item.text;
           const outLast = i === span.items.length - 1;
-          const o = Math.min(inFirst ? 1 : springIn(frame, item.from, fps, 0.3), outLast ? 1 : 1 - springIn(frame, item.to - Math.round(0.2 * fps), fps, 0.2));
+          const o = Math.min(inFirst ? 1 : springIn(frame, item.from, fps, 0.3), outLast ? 1 : continued ? (frame < item.to ? 1 : 0) : 1 - springIn(frame, item.to - Math.round(0.2 * fps), fps, 0.2));
           const dy = inFirst ? 0 : (1 - springIn(frame, item.from, fps, 0.35)) * 10;
           return (
             <div
               key={i}
               style={{ gridArea: '1 / 1', opacity: o, transform: `translateY(${dy}px)`, fontSize: s.size, lineHeight: 1.3, fontWeight: s.weight }}
             >
-              {parseEmphasis(item.text).map((part, j) =>
-                part.bold ? (
-                  <b key={j} style={{ fontWeight: s.boldWeight, color: c.emphasis }}>
-                    {part.text}
-                  </b>
-                ) : (
-                  <span key={j}>{part.text}</span>
+              {(grows ? [{ text: item.prefix!, o: 1 }, { text: ` ${item.read}`, o: added }] : [{ text: item.text, o: 1 }]).flatMap((piece, k) =>
+                parseEmphasis(piece.text).map((part, j) =>
+                  part.bold ? (
+                    <b key={`${k}-${j}`} style={{ fontWeight: s.boldWeight, color: c.emphasis, opacity: piece.o }}>
+                      {part.text}
+                    </b>
+                  ) : (
+                    <span key={`${k}-${j}`} style={{ opacity: piece.o }}>
+                      {part.text}
+                    </span>
+                  ),
                 ),
               )}
             </div>

@@ -19,7 +19,7 @@
       "title": "Log in",
       "steps": [
         { "id": "log-in", "caption": "Enter your username and password, then choose **Log In**.", "target_s": 7 },
-        { "id": "dashboard", "caption": "This is the **Dashboard**.", "camera": "wide", "target_s": 2.5 },
+        { "id": "dashboard", "caption": "This is the **Dashboard**.", "target_s": 2.5 },
         { "id": "type-title", "caption": "Type the new title.", "zoom": 1.7, "target_s": 2.5 }
       ]
     }
@@ -38,9 +38,10 @@
 | `chapters[].id`, `steps[].id` | Stable ids: `cap.step(id)` and translations refer to them. |
 | `steps[].caption` | One idea. `**Label**` marks a UI label, shown in the emphasis colour and as `<b>` in the `.srt`. An empty caption is allowed for a short moving step. |
 | `steps[].target_s` | Planned seconds for the human to review, an estimate. The video gives each step what the capture takes (plus its read-first pause), held until its caption is read; `npm run check` warns when the caption needs more than planned. |
-| `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
+| `steps[].camera` | `wide` (the default: the whole screen, a ring on the element) or `target` (zoom in on the step's element). A step with `zoom` zooms in. See [Framing](#framing). |
 | `steps[].label` | Optional, shown in a pill by the step's ring: the element's name as the app writes it ("Website › Banner text"), or, on the step that shows a value elsewhere, where it comes from ("From: Website › Banner text"). It tells the viewer what the ring points at without reading the caption. |
-| `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
+| `steps[].zoom` | Zoom in on this step's element, 1 to 2, for an element too small to see on the whole screen; the camera still zooms out to fit the target. `camera: "target"` without `zoom` uses `brand.json` `camera.zoom`. |
+| `steps[].continues` | `true`: this step's caption adds to the step before it (same chapter), which stays on screen. See [Framing](#framing). |
 | `steps[].kind` | `action` (the default) or `orientation`: a step that says what the screen shows and acts on nothing. It gets its reading time, no read-first pause, a ring on what its caption names, and the cursor beside it. `npm run check` reports an error when such a step's capture acts or rings nothing; the scroll `focus` makes to bring the element into view does not count. See [Explaining before doing](#explaining-before-doing). |
 
 ## Writing captions
@@ -85,13 +86,15 @@ A video that only says what to click teaches the clicks, not the app. Where a sc
 
 ## Framing
 
-The viewer must always know where on the page they are. Plan the camera of each step from the step before it and the step after it.
+The viewer must always know where on the page they are, without the camera moving more than it needs to. Plan each step from the step before it and the step after it.
 
-1. **Overview, then zoom, then out.** Each step first shows the whole screen with a ring on the element, then zooms in on it, then zooms back out. Never open a step already zoomed on a small element the viewer cannot place on the page. The usual pair: a `wide` orientation step that rings the element (`<id>-where`, `cap.focus(…, { ring: true })`), then the step that zooms in and acts, both with the same caption so they read as one. The composition opens a step wide by itself when nothing before it showed the place whole, if the step leaves time for it; `npm run check` warns (`[camera]`) when it does not.
-2. **Decide the zoom per transition, from the next step.** When the click sends the viewer to another page, another view or another area of the page, zoom out first, or cut to the overview of the new page. Stay zoomed in only when the next action is inside the same zoomed area. The composition pulls back to the whole screen as a click or an address loads another view (a `navigates` or `until` click, a `goto`).
-3. **No pan while zoomed in.** Never move a close-up across the page: it reads as a moving view the eye cannot follow. Go wide, then zoom in on the new place; the composition does so between two places that are not in the same close-up.
-4. **Scroll wide, then zoom.** A scroll while the camera zooms reads as a jump. Bring the element into view in a `wide` step without action, by script and smoothly (see the scroll note in [Odoo](apps/odoo.md)), before any step zooms in. This holds for the first step too: the first frame after the title card is what the recording starts on, so scroll there before the first close-up.
-5. **A clean start.** After the title card, the screen shows still and whole for a moment (`PACES.<pace>.open`, or `brand.json` `timing.open`), with no caption, before the first step starts. Check the first seconds of the render for a caption, a scroll or a zoom that flashes by.
+1. **One emphasis per element.** Either ring the element on the whole screen and act (the default: a ring is enough to show where it is), or zoom in on it and ring it once the camera has arrived (`zoom` on the step, only for an element too small to see on the whole screen). Never ring it on the whole screen, remove the ring, zoom in, then ring it again.
+2. **Decide the zoom per transition, from the next step.** When a click sends the viewer to another page, another view or another area of the page, the camera leaves the close-up: it pulls back to the whole screen as a `navigates` or `until` click or a `goto` loads another view. Stay zoomed in only when the next action is inside the same zoomed area.
+3. **No pan while zoomed in.** Never move a close-up across the page: it reads as a moving view the eye cannot follow. Between two zoomed steps whose targets are not in one close-up, the composition goes through the whole screen.
+4. **Scroll wide, then act.** A scroll while the camera zooms reads as a jump. Bring the element into view in a step on the whole screen, by script and smoothly (see the scroll note in [Odoo](apps/odoo.md)). This holds for the first step too: the recording starts on the top of the first page.
+5. **Present a page on the whole screen.** To present what a page holds (a section, the filters, the list), give each part an orientation step that rings it without zooming.
+6. **Text bit by bit.** When a caption has two parts that go with two moments ("A new picture?", then, after a scroll, "This button on your first page takes you to it."), split it over two steps and mark the second `"continues": true`: the first part stays on screen and the second fades in after it. Only the added words count for its reading time.
+7. **A clean start.** After the title card, the screen shows still and whole for a moment (`PACES.<pace>.open`, or `brand.json` `timing.open`), with no caption, before the first step. Check the first seconds of the render for a caption, a scroll or a zoom that flashes by.
 
 ## Translations
 
