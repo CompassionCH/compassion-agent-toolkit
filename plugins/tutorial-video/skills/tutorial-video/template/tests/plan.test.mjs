@@ -559,3 +559,14 @@ test('after each card the screen shows still and whole before the first caption'
   }
   assert.equal(opens[0].duration, Math.round(PACES.relaxed.open * fps));
 });
+
+test('ring: false on a step drops the rings of its clicks, not of a ringed focus', () => {
+  const sb = structuredClone(camStoryboard);
+  sb.chapters[0].steps[2].ring = false;
+  const tl = structuredClone(camTimeline);
+  const p = buildPlan({ storyboard: sb, timeline: tl, brand });
+  assert.equal(p.steps.find((s) => s.id === 'zoom').rings.length, 0);
+  tl.steps[2].actions.unshift({ type: 'focus', ring: true, start: 7.1, end: null, box: box(1200, 650, 300, 120), label: '' });
+  const q = buildPlan({ storyboard: sb, timeline: tl, brand });
+  assert.equal(q.steps.find((s) => s.id === 'zoom').rings.length, 1);
+});

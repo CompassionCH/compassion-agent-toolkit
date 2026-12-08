@@ -306,7 +306,14 @@ export async function startCapture(o) {
      */
     async focus(target, { ring = false, text, rest } = {}) {
       const s = need();
-      const { box, label } = await boxOf(target, text);
+      // A list of targets: one box around them all, for a group the viewer knows as one (the filters).
+      const targets = Array.isArray(target) ? target : [target];
+      const parts = [];
+      for (const t of targets) parts.push(await boxOf(t, targets.length > 1 ? undefined : text));
+      // Bringing a later part into view can move the earlier ones: measure them all again.
+      if (parts.length > 1) for (const [i, t] of targets.entries()) parts[i].box = (await locate(t).boundingBox()) ?? parts[i].box;
+      const box = parts.length > 1 ? union(parts.map((p) => p.box)) : parts[0].box;
+      const label = parts.map((p) => p.label).filter(Boolean).join(' · ');
       s.focus = s.focus ? union([s.focus, box]) : box;
       s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label, ...(ring && rest === false ? { rest } : {}), ...(text ? { measured: true } : {}) });
       lastBox = box;

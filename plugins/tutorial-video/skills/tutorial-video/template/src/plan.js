@@ -584,6 +584,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     for (const a of s.cap.actions) {
       if (!a.box || !['click', 'type', 'hover', 'focus'].includes(a.type)) continue;
       if (a.type === 'focus' && !a.ring) continue;
+      // ring: false on the step: its clicks and typing get no ring (a ringed focus still does).
+      if (s.sb.ring === false && a.type !== 'focus') continue;
       const box = a.boxEnd ?? a.box; // typing can reflow the field: ring its final box
       let from = outputAt(base, a.start);
       if (a === first && early) from = Math.min(from, F(s.outStart + Math.min(s.lead / 2, 0.6)));
