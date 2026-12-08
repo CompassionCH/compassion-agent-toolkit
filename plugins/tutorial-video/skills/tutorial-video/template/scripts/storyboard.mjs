@@ -10,7 +10,7 @@ const { storyboard, brand } = load(lang);
 const tx = texts(storyboard, lang);
 const pace = paceOf(storyboard);
 const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, ...(brand.timing ?? {}) };
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
+const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '<br>');
 const lines = [`# ${cell(storyboard.title)}`, '', `Language ${tx.lang}, keyboard shortcuts shown for ${storyboard.keyboard ?? 'mac'}. Pace: **${pace.name}**${pace.name === 'relaxed' ? ' (beginners and non-technical viewers: each caption is read before its action starts)' : ' (viewers who know the app)'}. Planned seconds are an estimate for review: the video gives each step the time its capture takes${pace.readFirst ? ', after a read-first pause for half its reading time (at most ' + pace.readFirstMax + ' s) when it acts' : ''}, held until its caption is read (${pace.captionBase} s + 1 s per ${pace.wordsPerSecond} words). An orientation step says what the screen shows and acts on nothing: the spotlight and the pointer go to what it names, with no read-first pause.`, ''];
 lines.push(`**Intro card** (${timing.intro} s): ${cell(tx.intro.title)} · ${cell(tx.intro.subtitle)}`, '');
 const outro = outroTime(tx.outro, pace, timing.outro);

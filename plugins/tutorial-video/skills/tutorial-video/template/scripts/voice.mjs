@@ -48,7 +48,7 @@ if (Object.keys(seconds).length) all[lang] = seconds;
 else delete all[lang];
 fs.writeFileSync('voice.json', `${JSON.stringify(all, null, 2)}\n`);
 
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\*\*/g, '');
+const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\*\*/g, '').replace(/\s*\n\s*/g, ' ');
 const rows = lines.map((l, i) => {
   const said = seconds[l.id];
   return `| ${i + 1} | \`${src}/${l.id}.wav\` | ${l.full !== l.text ? '… ' : ''}${cell(l.text)} | ${readingTime(l.text, pace).toFixed(1)} | ${said ? `${said.toFixed(1)} s` : '–'} |`;
