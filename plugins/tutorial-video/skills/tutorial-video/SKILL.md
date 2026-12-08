@@ -1,11 +1,11 @@
 ---
 name: tutorial-video
-description: Use when making a screen tutorial video of a web app (a walkthrough captured from the real app, with captions instead of a voice), or when re-capturing, re-captioning or translating one.
+description: Use when making a screen tutorial video of a web app (a walkthrough captured from the real app, with captions and optionally a voice-over the user records), or when re-capturing, re-captioning, voicing or translating one.
 ---
 
 # Tutorial video
 
-Makes a silent screen tutorial of a web app: captions instead of a voice, soft UI sounds, and motion design (a camera that springs to each step, a drawn cursor, a spotlight on the element in use, chapter cards). The default pace suits beginners and non-technical viewers: each caption is read before its action starts. The output is an MP4 (1080p at 60 fps, H.264 and AAC), its `.srt` and a chapter list. Playwright drives the real app and writes a **timeline**; Remotion composes the video from that timeline, the **storyboard** and the **brand**. Because the composition reads only those three files, a re-capture after a UI change re-renders the whole video unchanged.
+Makes a screen tutorial of a web app: captions, soft UI sounds, a voice-over only when a person records one for it, and motion design (a camera that springs to each step, a drawn cursor, a spotlight on the element in use, chapter cards). The default pace suits beginners and non-technical viewers: each caption is read before its action starts. The output is an MP4 (1080p at 60 fps, H.264 and AAC), its `.srt` and a chapter list. Playwright drives the real app and writes a **timeline**; Remotion composes the video from that timeline, the **storyboard** and the **brand**. Because the composition reads only those three files, a re-capture after a UI change re-renders the whole video unchanged.
 
 **Licence.** Remotion is free for non-profit organizations whatever their headcount, for individuals and for teams of up to three. For anyone else, check the licence before rendering: Remotion's `remotion-license` skill, or <https://www.remotion.dev/docs/license/faq>.
 
@@ -83,11 +83,12 @@ Done when the probe reports no error and the render sheet shows nothing the stil
 - **Captions:** at least 32 px at 1080p, inside a 5 % safe margin, AA contrast (4.5:1). Each stays on screen for its reading time: at the relaxed pace 1.5 s plus 1 s per 2.2 words (about 130 words a minute), at the brisk pace 1 s plus 1 s per three words. One idea per caption; a UI label as it appears on screen, in bold.
 - **Rhythm:** at the relaxed pace, a caption that announces an action is read on a still frame for half its reading time (2.5 s at most) before the action lands, once the cursor has reached the element. After a click, 1.2 s (relaxed) or 0.6 s (brisk) passes before the camera moves. No still stretch lasts over 2 s without a caption.
 - **Pace:** chapters of 60 to 120 seconds at the relaxed pace, 60 to 90 at the brisk pace.
-- **Sound:** UI sounds only (a click per click, a tick per key), mixed low: peaks at or below −6 dBFS. No voice, no music.
+- **Sound:** UI sounds (a click per click, a tick per key), mixed low: peaks at or below −6 dBFS. No music. A voice only when a person records it for this video, never a synthesized one: see [voice-over](references/voice.md); the UI sounds then duck under it.
 
 ## Change an existing video
 
 - **The app's interface changed:** fix the selectors in `capture/capture.mjs` if needed, run `npm run capture`, then the quality loop and the render.
 - **Captions changed:** edit `storyboard.json`; no capture is needed. Step durations follow the new reading times.
 - **Too fast or too slow:** change the storyboard's `pace`, then capture again: the pace sets the cursor, typing and pauses of the capture as well as the composition's timing.
+- **A voice-over:** when the human asks for one and records it themselves: [voice-over](references/voice.md). `npm run voice -- --lang=<lang>` writes the recording script, then prepares the recordings; the video then waits for each spoken line.
 - **Another language:** add `translations.<lang>` to the storyboard (see [storyboard](references/storyboard.md#translations)), then `npm run stills -- --lang=<lang>` and `npm run render -- --lang=<lang>`. Captions name labels as they appear on screen, so when the interface language changes too, capture again with an account in that language.

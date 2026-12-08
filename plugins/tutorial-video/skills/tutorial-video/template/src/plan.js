@@ -348,7 +348,30 @@ export function highlightAt(plan, f, glide = 0.5) {
 /**
  * @param {{storyboard:any, timeline:any, brand:any, lang?:string}} input
  */
-export function buildPlan({ storyboard, timeline, brand, lang }) {
+/**
+ * The lines of a voice-over script: one per caption block (consecutive steps
+ * with the same caption read as one), named by the block's first step. A
+ * growing caption's line is its added words only. `voice/<lang>/<id>.wav`.
+ */
+export function voiceLines(storyboard, lang = storyboard.lang) {
+  const tx = texts(storyboard, lang);
+  const lines = [];
+  for (const c of storyboard.chapters) {
+    let shown = null;
+    for (const s of c.steps) {
+      const own = tx.caption(s);
+      const full = s.continues && shown && own ? `${shown} ${own}` : own;
+      if (full && full !== shown) lines.push({ id: s.id, chapter: c.id, text: own, full, target: s.target_s });
+      shown = full;
+    }
+  }
+  return lines;
+}
+
+/** Seconds kept after a recorded line before its caption may change. */
+export const VOICE_TAIL = 0.4;
+
+export function buildPlan({ storyboard, timeline, brand, lang, voice = {} }) {
   const fps = RULES.fps;
   const tx = texts(storyboard, lang);
   const pace = paceOf(storyboard);
@@ -441,7 +464,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   // Holds: a caption stays long enough to read; a click is followed by a
   // pause before the camera moves on.
   for (const b of blocks) {
-    const need = readingTime(b.read, pace) + 0.3;
+    // A recorded voice line plays from the caption's start: the caption stays until it ends.
+    const said = voice[b.steps[0].sb.id];
+    const need = Math.max(readingTime(b.read, pace) + 0.3, said ? said + VOICE_TAIL : 0);
     const have = b.steps.reduce((n, s) => n + s.lead + s.natural, 0);
     if (need > have) b.steps.at(-1).hold += need - have;
   }
@@ -735,6 +760,13 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     captions,
     highlights,
     cameraKeys: keys.sort((a, b) => a.f - b.f),
+    // The voice-over: each recorded line from its caption's start.
+    voices: blocks
+      .filter((b) => b.text && voice[b.steps[0].sb.id])
+      .map((b) => {
+        const id = b.steps[0].sb.id;
+        return { id, f: steps.find((p) => p.id === id).from, frames: F(voice[id]), src: `voice/${tx.lang}/${id}.wav` };
+      }),
     clicks: steps.flatMap((s) => s.clicks),
     keys: steps.flatMap((s) => s.keys),
     shortcuts: steps.flatMap((s) => s.shortcuts),

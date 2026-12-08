@@ -10,6 +10,7 @@
     "stills": "node scripts/stills.mjs",
     "render": "node scripts/render.mjs",
     "probe": "node scripts/probe.mjs",
+    "voice": "node scripts/voice.mjs",
     "studio": "remotion studio",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/plan.test.mjs"

@@ -7,14 +7,14 @@ import { Highlight } from './components/Highlight';
 import { KeyBadges } from './components/KeyBadges';
 import { ScreenClip } from './components/ScreenClip';
 import { Sounds } from './components/Sounds';
-import { brand, storyboard, timeline } from './data';
+import { brand, storyboard, timeline, voices } from './data';
 import { fontFamily } from './fonts';
 import { buildPlan } from './plan.js';
 
 export type { Plan } from "./plan.js";
 
 export const Tutorial: React.FC<{ lang: string }> = ({ lang }) => {
-  const plan = useMemo(() => buildPlan({ storyboard, timeline, brand, lang }), [lang]);
+  const plan = useMemo(() => buildPlan({ storyboard, timeline, brand, lang, voice: voices[lang] ?? {} }), [lang]);
   return (
     <AbsoluteFill style={{ fontFamily, background: brand.colors.stage }}>
       <ScreenClip plan={plan} />

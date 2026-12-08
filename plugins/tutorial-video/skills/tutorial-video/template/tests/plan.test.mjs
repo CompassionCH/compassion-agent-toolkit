@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, INTRO, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, VOICE_TAIL, voiceLines, cameraAt, CHECKLIST, highlightAt, INTRO, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -594,4 +594,26 @@ test('the title card stays until its title is read, with time to spare, never un
   const need = readingTime(`${title} MyCompassion`, PACES.relaxed) + INTRO.extra;
   assert.ok(need > INTRO.min);
   assert.equal(long.cards[0].to, Math.round(need * RULES.fps), 'a long title holds its reading time plus the extra');
+});
+
+test('a voice-over script has one line per caption, a growing caption only its added words', () => {
+  const sb = structuredClone(camStoryboard);
+  sb.chapters[0].steps[0].caption = 'A new picture?';
+  sb.chapters[0].steps[1] = { id: 'field', caption: 'This button takes you to it.', continues: true };
+  sb.chapters[0].steps[3].caption = sb.chapters[0].steps[2].caption; // one caption over two steps: one line
+  const lines = voiceLines(sb);
+  assert.deepEqual(lines.map((l) => l.id), ['menu', 'field', 'zoom', 'far']);
+  assert.equal(lines[1].text, 'This button takes you to it.');
+  assert.equal(lines[1].full, 'A new picture? This button takes you to it.');
+});
+
+test('a recorded line plays from its caption start, and the caption waits for it to end', () => {
+  const p = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand, voice: { field: 9 } });
+  const v = p.voices.find((x) => x.id === 'field');
+  const c = p.captions.find((x) => x.from === v.f);
+  assert.ok(c, 'starts with its caption');
+  assert.equal(v.frames, 9 * fps);
+  assert.equal(v.src, 'voice/en/field.wav');
+  assert.ok((c.to - c.from) / fps >= 9 + VOICE_TAIL - 1e-6);
+  assert.equal(camPlan.voices.length, 0);
 });

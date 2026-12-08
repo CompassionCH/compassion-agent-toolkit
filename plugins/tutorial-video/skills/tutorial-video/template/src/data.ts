@@ -2,10 +2,13 @@
 import brandJson from '../brand.json';
 import storyboardJson from '../storyboard.json';
 import timelineJson from '../capture/timeline.json';
+import voiceJson from '../voice.json';
 
 export const brand = brandJson as Brand;
 export const storyboard = storyboardJson as any;
 export const timeline = timelineJson as any;
+/** Seconds of each recorded voice line, by language and line id (npm run voice). */
+export const voices = voiceJson as Record<string, Record<string, number>>;
 
 export type Brand = {
   appName: string;
@@ -19,5 +22,5 @@ export type Brand = {
   layout?: { inset?: number; radius?: number; captionBand?: number; targetPadding?: number };
   camera?: { zoom?: number; duration?: number };
   timing?: { intro?: number; chapterCard?: number; outro?: number; open?: number };
-  sound?: { click?: number; key?: number };
+  sound?: { click?: number; key?: number; voice?: number; duck?: number };
 };

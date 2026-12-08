@@ -9,8 +9,9 @@ export function load(lang) {
   const storyboard = readJson('storyboard.json');
   const brand = readJson('brand.json');
   const timeline = fs.existsSync('capture/timeline.json') ? readJson('capture/timeline.json') : null;
-  const plan = timeline ? buildPlan({ storyboard, timeline, brand, lang }) : null;
-  return { storyboard, brand, timeline, plan, lang: lang ?? storyboard.lang };
+  const voice = fs.existsSync('voice.json') ? (readJson('voice.json')[lang ?? storyboard.lang] ?? {}) : {};
+  const plan = timeline ? buildPlan({ storyboard, timeline, brand, lang, voice }) : null;
+  return { storyboard, brand, timeline, plan, voice, lang: lang ?? storyboard.lang };
 }
 
 /** --lang=pl and similar flags. */

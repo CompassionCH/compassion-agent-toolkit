@@ -52,7 +52,7 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `layout` | `inset` (share of the width around the screen at zoom 1; 0 for full-bleed), `radius`, `captionBand` (px kept clear of targets), `targetPadding`. |
 | `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move; leave it out to follow the storyboard's pace). |
 | `timing` | `intro`, `chapterCard`, `outro`, `open` in seconds; `intro` is a minimum (default 4.5): the title card holds the reading time of its title and subtitle plus 1.5 s when that is longer, so the viewer reads what the video is about. `chapterCard: 0` removes chapter cards. `open` is the still, whole screen without caption after each card (default: the pace's, 0.8 s relaxed, 0.5 s brisk). An outro checklist (`outro.items`) stretches the outro until its items are ticked and read. |
-| `sound` | `click`, `key`: volumes, 0 to 1. |
+| `sound` | `click`, `key`: volumes, 0 to 1. `voice`: the voice-over's volume (default 1); `duck`: share of the UI sounds' volume while the voice speaks (default 0.4). See [voice-over](voice.md). |
 
 ## Render settings
 
