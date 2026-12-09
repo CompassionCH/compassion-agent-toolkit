@@ -82,7 +82,7 @@ export const Captions: React.FC<{ plan: Plan }> = ({ plan }) => {
           return (
             <div
               key={i}
-              style={{ gridArea: '1 / 1', opacity: o, transform: `translateY(${dy}px)`, fontSize: s.size, lineHeight: 1.3, fontWeight: s.weight }}
+              style={{ gridArea: '1 / 1', opacity: o, transform: `translateY(${dy}px)`, fontSize: s.size, lineHeight: 1.3, fontWeight: s.weight, whiteSpace: 'pre-line' }}
             >
               {(grows ? [{ text: item.prefix!, o: 1 }, { text: ` ${item.read}`, o: added }] : [{ text: item.text, o: 1 }]).flatMap((piece, k) =>
                 parseEmphasis(piece.text).map((part, j) =>
