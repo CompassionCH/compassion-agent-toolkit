@@ -9,6 +9,17 @@
 - Recording starts once the start URL has loaded. A navigating click or a `goto` cuts its loading time from the video: the viewer sees the click, then the loaded page.
 - The capture shows no cursor. The helper records its path, and the composition draws it.
 
+## A phone version
+
+`startCapture({ phone: true, … })` captures the app as a phone shows it, and the video comes out in portrait (1080×1920): see [composition](composition.md#portrait).
+
+- The viewport is 390 CSS px wide (a common phone; `phone: 375` or another number sets the width), as tall as fills the portrait stage (`phoneViewport` in `src/plan.js`), at device scale factor 3. The context is a touch phone: `isMobile`, `hasTouch` and a phone browser's user agent, so the app serves its mobile layout.
+- `click` and `type` tap with the finger. There is no pointer: the video draws a fingertip that lands just before each tap and leaves a ripple. When a fixed bar (a bottom tab bar, a sticky header) covers the element, they first swipe it up to the top third, so the tap never hits the bar. `focus` and `park` move nothing; a ringed `focus` waits the pace's `dwell` instead, the time a pointer would take to reach the ring, so a step made of one ringed focus still shows its ring. `rest` does not apply.
+- `scroll` swipes: real touch events, in strokes of at most 60 % of the screen, eased so the page does not fling on. The timeline keeps each stroke's path (`swipe`), and the video draws the fingertip sliding along it.
+- `hover` throws: a phone has none. Ring the element with `focus(target, { ring: true })`, or tap it.
+- The caption sits at the bottom over the screen, as in landscape: a target in an app's fixed bottom bar (tab bar) is framed above it, the screen panned up as far as needed.
+- Zoom stays rare: the phone screen already fills the frame, and above zoom 1.2 the text softens. Captions say *tap*, not *click*.
+
 ## API
 
 ```js
@@ -25,12 +36,12 @@ await cap.finish();
 
 | Call | Does |
 | --- | --- |
-| `startCapture(options)` | Launches the browser, runs `prepare(page)` if given (on a blank page, before `url` opens: for cookies, routes, or a login that navigates by itself), opens `url`, starts recording. Options: `url` (required), `storyboard` (default `storyboard.json`), `viewport` (16:9 CSS px, default 1920×1080), `scale` (2), `hide` (CSS selectors hidden on every page and frame), `pace` (overrides below), `cursorStart` ({x, y}), `headless` (true). |
+| `startCapture(options)` | Launches the browser, runs `prepare(page)` if given (on a blank page, before `url` opens: for cookies, routes, or a login that navigates by itself), opens `url`, starts recording. Options: `url` (required), `storyboard` (default `storyboard.json`), `viewport` (16:9 CSS px, default 1920×1080), `scale` (2), `hide` (CSS selectors hidden on every page and frame), `pace` (overrides below), `cursorStart` ({x, y}), `headless` (true), `phone` (see [A phone version](#a-phone-version)). |
 | `step(id, fn)` | One storyboard step; `id` must exist in the storyboard. The camera frames the union of the elements acted on, or what `focus` names. Steps cannot nest. |
 | `click(target, opts)` | Moves along an eased, slightly arched path, dwells, clicks, then pauses. `navigates: true` waits for the new page and cuts the load. `until: locator` waits for that element (a single-page view), also cut; when it is an image, until the image has loaded. `position: {x, y}` clicks at that offset in the element. `pause` overrides the pause after the click. |
 | `type(target, text, opts)` | Clicks `target` (or types into the focused element when `target` is `null`), then types at the pace's speed with natural jitter. `secret: true` writes dots to the timeline instead of the text. The ring follows the field's box after typing, as text can reflow it. |
 | `press(keys, opts)` | Presses a shortcut such as `'ControlOrMeta+a'`; the video shows it as key badges unless `show: false`. Write a letter in lower case, as a real key sends it: `'ControlOrMeta+S'` sends a capital `S` that an app listening for `s` ignores. Badges show letters in capitals either way. |
-| `hover(target, opts)` | Moves to the element and dwells (`dwell`, from the pace). |
+| `hover(target, opts)` | Moves to the element and dwells (`dwell`, from the pace). Not on a phone. |
 | `focus(target, opts)` | Frames the camera on an element without acting on it. A list of targets frames and rings one box around them all: only for a group the viewer knows as one thing, such as the filters (see [Framing](storyboard.md#framing)); `text` then does not apply. `ring: true` also puts the spotlight on it, and the cursor sets off with the ring to rest beside the element: right of it, level with its middle. `rest` names another spot: `{x, y}` relative to the element's box, `{ target, position }` beside another element (the first useful item of a large area, a list or a page), or `false` to leave the cursor where it is, when a click on the element follows at once or for a notice across the screen that fades in a moment. With `ring: true`, `text: 'words'` measures those words inside the element, as the screen shows them (across a link or bold, a line break in the source as a space), and rings them compactly, clear of the lines and words around them: `cap.focus('#intro', { ring: true, text: 'your name' })`. |
 | `park(target, position)` | Rests the cursor beside an element without ringing it, as `focus` does: after an action, so the cursor sits on empty space rather than over a label or a word. |
 | `scroll(target)` | Brings the pointer over the element's column, then wheels until the element sits near the top third: the wheel moves whatever is under the pointer, so a panel that scrolls on its own (a sidebar) scrolls rather than the page. In an Odoo form the wheel changes a number field under the pointer: scroll it by script instead, as the [Odoo notes](apps/odoo.md) say. |
@@ -57,7 +68,7 @@ A `target` is a CSS selector or a Playwright locator. Prefer role locators (`pag
 
 ## Timeline
 
-`capture/timeline.json`, all times in seconds from the first frame, all boxes in the viewport's CSS pixels:
+`capture/timeline.json`, all times in seconds from the first frame, all boxes in the viewport's CSS pixels. A phone capture adds `"touch": true` to `app`, and each of its `scroll` actions carries `swipe`: the strokes, each `{ start, end, from: [x, y], to: [x, y] }`.
 
 ```json
 {

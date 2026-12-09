@@ -15,6 +15,8 @@ export type Chapter = { index: number; id: string; title: string; from: number; 
 export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean; label?: string; /** The first ring after a zoom: it starts its own highlight run. */ afterZoom?: boolean };
 export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
+/** A finger's swipe on a phone capture: output frames, path in screen CSS px. */
+export type Swipe = { from: number; to: number; a: Point; b: Point };
 export type Shortcut = { f: number; keys: string[] };
 export type Step = {
   id: string;
@@ -29,6 +31,7 @@ export type Step = {
   target: Box | null;
   rings: Ring[];
   clicks: Click[];
+  swipes: Swipe[];
   keys: number[];
   shortcuts: Shortcut[];
   hold: number;
@@ -49,6 +52,9 @@ export type Plan = {
   fps: number;
   width: number;
   height: number;
+  format: Format;
+  /** Captured on a phone: taps and swipes, no pointer. */
+  touch: boolean;
   durationInFrames: number;
   pace: Pace;
   cameraDuration: number;
@@ -66,9 +72,17 @@ export type Plan = {
   highlights: HighlightRun[];
   cameraKeys: CameraKey[];
   clicks: Click[];
+  swipes: Swipe[];
   keys: number[];
   shortcuts: Shortcut[];
 };
+
+export type Format = 'landscape' | 'portrait';
+export const FORMATS: Record<Format, { width: number; height: number; deviceScaleFactor: number; captionBand: number }>;
+export function formatOf(viewport: { width: number; height: number } | undefined): Format;
+export function setFormat(viewport: { width: number; height: number } | undefined): Format;
+export function bandOf(brand: unknown): number;
+export function phoneViewport(brand: unknown, width?: number): { width: number; height: number };
 
 export const RULES: {
   fps: number;
@@ -83,6 +97,7 @@ export const RULES: {
   frozenMax: number;
   chapterMin: number;
   cursorNear: number;
+  format: Format;
 };
 export const ACTS: string[];
 export const KINDS: string[];

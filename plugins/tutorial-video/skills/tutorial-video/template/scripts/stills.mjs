@@ -41,5 +41,5 @@ const args = [];
 files.forEach((f, i) => args.push('-label', `${shots[i].label}  ${seconds(shots[i].f, fps)} s  (frame ${shots[i].f})`, path.join(dir, f)));
 // Labels use the brand font: ImageMagick may know no system font.
 const font = brand.font.files[0] ? ['-font', fontFile(brand.font.files[0])] : [];
-run('magick', ['montage', ...font, ...args, '-tile', '3x', '-geometry', '800x450+10+10', '-pointsize', '22', '-background', '#202124', '-fill', '#ffffff', 'out/contact-sheet.jpg']);
+run('magick', ['montage', ...font, ...args, ...(plan.format === 'portrait' ? ['-tile', '6x', '-geometry', '300x533+10+10'] : ['-tile', '3x', '-geometry', '800x450+10+10']), '-pointsize', '22', '-background', '#202124', '-fill', '#ffffff', 'out/contact-sheet.jpg']);
 console.log(`${files.length} stills in ${dir}/, contact sheet: out/contact-sheet.jpg`);

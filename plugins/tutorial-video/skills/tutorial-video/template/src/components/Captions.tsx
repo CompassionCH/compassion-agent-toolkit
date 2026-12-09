@@ -24,7 +24,8 @@ export const captionStyle = () => {
   const cap = brand.caption ?? {};
   return {
     size: cap.size ?? 40,
-    width: cap.width ?? 1320,
+    // Never wider than the stage's safe area: a portrait stage is 1080 px wide.
+    width: Math.min(cap.width ?? 1320, Math.round(RULES.width * (1 - 2 * RULES.safeMargin))),
     weight: cap.weight ?? 500,
     boldWeight: cap.boldWeight ?? 700,
     opacity: cap.opacity ?? 0.94,

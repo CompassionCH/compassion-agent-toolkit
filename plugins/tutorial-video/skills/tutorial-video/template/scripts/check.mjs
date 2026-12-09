@@ -57,7 +57,8 @@ const ratio = (a, b) => (Math.max(L(a), L(b)) + 0.05) / (Math.min(L(a), L(b)) + 
 const col = brand.colors;
 const capOpacity = brand.caption?.opacity ?? 0.94;
 const capSize = brand.caption?.size ?? 40;
-const capWidth = brand.caption?.width ?? 1320;
+// As Captions draws it: never wider than the stage's safe area (a portrait stage is 1080 px wide).
+const capWidth = Math.min(brand.caption?.width ?? 1320, Math.round(RULES.width * (1 - 2 * RULES.safeMargin)));
 // The panel is translucent: judge it over white and over black, keep the worse.
 const panelBgs = [over(rgb(col.captionBackground), capOpacity, [1, 1, 1]), over(rgb(col.captionBackground), capOpacity, [0, 0, 0])];
 for (const [name, fg] of [['captionText', col.captionText], ['emphasis', col.emphasis], ['captionMuted', col.captionMuted]]) {
@@ -100,7 +101,8 @@ if (!plan) {
   const { fps } = plan;
   const vp = timeline.app.viewport;
   if (timeline.app.deviceScaleFactor !== RULES.deviceScaleFactor) err('picture', `captured at device scale factor ${timeline.app.deviceScaleFactor}, needs ${RULES.deviceScaleFactor}`);
-  if (Math.abs(vp.width / vp.height - 16 / 9) > 0.01) err('picture', `viewport ${vp.width}×${vp.height} is not 16:9`);
+  if (RULES.format === 'landscape' && Math.abs(vp.width / vp.height - 16 / 9) > 0.01) err('picture', `viewport ${vp.width}×${vp.height} is not 16:9`);
+  if (RULES.format === 'portrait' && !timeline.app.touch) warn('picture', `viewport ${vp.width}×${vp.height} is taller than wide but was not captured as a phone: pass phone: true to startCapture for touch, taps and swipes`);
   if (timeline.video.width !== vp.width * timeline.app.deviceScaleFactor) err('picture', `video is ${timeline.video.width} px wide, expected ${vp.width * timeline.app.deviceScaleFactor}`);
   if (!fs.existsSync(`public/${timeline.video.file}`)) err('picture', `public/${timeline.video.file} is missing: capture again`);
   const missing = [...ids].filter((id) => !timeline.steps.some((s) => s.id === id));
@@ -175,7 +177,7 @@ if (!plan) {
   }
 
   // The pointer guides the eye: it comes to every ring, except a focus with rest: false.
-  for (const { step, ring, distance } of ringsAwayFromCursor(plan)) {
+  for (const { step, ring, distance } of plan.touch ? [] : ringsAwayFromCursor(plan)) {
     warn('cursor', `step "${step}": the pointer stays ${Math.round(distance)} px from its ringed element (${s2(ring.from / fps)}–${s2(ring.to / fps)} s); let cap.focus rest it beside the element, or pass rest: false for a reason`);
   }
 
