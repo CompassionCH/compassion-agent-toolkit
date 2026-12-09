@@ -99,6 +99,9 @@ export const readingTime = (text, pace = PACES.relaxed) => (text ? pace.captionB
 /** The outro checklist's rhythm, in seconds: the first item's tick, the gap to the next, the tick's own spring. */
 export const CHECKLIST = { first: 0.6, step: 0.35, tick: 0.5 };
 
+/** The intro card's hold, in seconds: never under `min` (or the brand's `timing.intro`), else the title's reading time plus `extra`. */
+export const INTRO = { min: 4.5, extra: 1.5 };
+
 /**
  * The outro's seconds: `brand.json` `timing.outro`, or longer for a
  * checklist, so that every item is ticked in and the list can be read.
@@ -350,7 +353,9 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   const tx = texts(storyboard, lang);
   const pace = paceOf(storyboard);
   const geo = stageGeometry(brand, timeline.app.viewport);
-  const timing = { intro: 3.2, chapterCard: 1.6, outro: 3.4, open: pace.open, ...(brand.timing ?? {}) };
+  const timing = { intro: INTRO.min, chapterCard: 1.6, outro: 3.4, open: pace.open, ...(brand.timing ?? {}) };
+  // The title card stays until its words are read, with time to spare.
+  timing.intro = Math.max(timing.intro, readingTime([tx.intro.title, tx.intro.subtitle].filter(Boolean).join(' '), pace) + INTRO.extra);
   const camDuration = brand.camera?.duration ?? pace.camera;
   const cuts = timeline.cuts ?? [];
   const byId = new Map(timeline.steps.map((s) => [s.id, s]));

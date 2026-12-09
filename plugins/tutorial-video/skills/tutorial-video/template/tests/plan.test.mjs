@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, INTRO, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -569,4 +569,14 @@ test('ring: false on a step drops the rings of its clicks, not of a ringed focus
   tl.steps[2].actions.unshift({ type: 'focus', ring: true, start: 7.1, end: null, box: box(1200, 650, 300, 120), label: '' });
   const q = buildPlan({ storyboard: sb, timeline: tl, brand });
   assert.equal(q.steps.find((s) => s.id === 'zoom').rings.length, 1);
+});
+
+test('the title card stays until its title is read, with time to spare, never under the minimum', () => {
+  const short = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand: { ...brand, timing: {} } });
+  assert.equal(short.cards[0].to, Math.round(INTRO.min * RULES.fps), 'a one-word title holds the minimum');
+  const title = 'See the new pictures of your sponsored child and download them to keep';
+  const long = buildPlan({ storyboard: { ...camStoryboard, intro: { title, subtitle: 'MyCompassion' } }, timeline: camTimeline, brand: { ...brand, timing: {} } });
+  const need = readingTime(`${title} MyCompassion`, PACES.relaxed) + INTRO.extra;
+  assert.ok(need > INTRO.min);
+  assert.equal(long.cards[0].to, Math.round(need * RULES.fps), 'a long title holds its reading time plus the extra');
 });

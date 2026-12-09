@@ -108,6 +108,7 @@ export function plainText(text: string | undefined): string;
 export function wordCount(text: string | undefined): number;
 export function readingTime(text: string | undefined, pace?: Pace): number;
 export const CHECKLIST: { first: number; step: number; tick: number };
+export const INTRO: { min: number; extra: number };
 export function outroTime(outro: { title?: string; items?: string[] } | undefined, pace: Pace, base: number): number;
 export function parseEmphasis(text: string | undefined): { text: string; bold?: boolean }[];
 export function fontDirs(brand: unknown): string[];

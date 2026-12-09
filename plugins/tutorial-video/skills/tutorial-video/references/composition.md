@@ -51,7 +51,7 @@ Remotion renders animation only from `useCurrentFrame()`: a CSS transition or an
 | `cards` | `thread`: `bottom` (default) or `top`; `drift`: the push-in's end scale (default 1.035, 1 for a still card); `titleSize` in px (default 92). |
 | `layout` | `inset` (share of the width around the screen at zoom 1; 0 for full-bleed), `radius`, `captionBand` (px kept clear of targets), `targetPadding`. |
 | `camera` | `zoom` (preferred close-up, 1 to 2), `duration` (seconds per move; leave it out to follow the storyboard's pace). |
-| `timing` | `intro`, `chapterCard`, `outro` in seconds; `chapterCard: 0` removes chapter cards. An outro checklist (`outro.items`) stretches the outro until its items are ticked and read. |
+| `timing` | `intro`, `chapterCard`, `outro` in seconds; `intro` is a minimum (default 4.5): the title card holds the reading time of its title and subtitle plus 1.5 s when that is longer, so the viewer reads what the video is about. `chapterCard: 0` removes chapter cards. An outro checklist (`outro.items`) stretches the outro until its items are ticked and read. |
 | `sound` | `click`, `key`: volumes, 0 to 1. |
 
 ## Render settings
