@@ -639,3 +639,13 @@ test('a phone capture makes a portrait video: the screen fills the stage, the ca
   assert.deepEqual([q.width, q.height, q.format, q.touch], [1920, 1080, 'landscape', false]);
   assert.equal(RULES.width, 1920);
 });
+
+test('a phone viewport is even on both sides, so the encoder accepts the video at any scale', () => {
+  for (const width of [360, 376, 390, 394, 412, 430]) {
+    const vp = phoneViewport(brand, width);
+    assert.equal(vp.height % 2, 0, `height ${vp.height} for width ${width}`);
+  }
+  // 375 used to give 375×689: a 1125×2067 video, which libx264 with yuv420p refuses.
+  assert.throws(() => phoneViewport(brand, 375), /even number/);
+  assert.throws(() => phoneViewport(brand, 393), /even number/);
+});

@@ -82,6 +82,9 @@ export async function startCapture(o) {
     if (!o.viewport) opts.viewport = phoneViewport(brand, typeof opts.phone === 'number' ? opts.phone : 390);
     if (!o.scale) opts.scale = 3;
   }
+  // The video encoder (libx264, yuv420p) refuses an odd size: fail now, not after the whole capture.
+  const odd = ['width', 'height'].filter((k) => (opts.viewport[k] * opts.scale) % 2);
+  if (odd.length) throw new Error(`The video would be ${opts.viewport.width * opts.scale}×${opts.viewport.height * opts.scale} px, odd in ${odd.join(' and ')}: the encoder refuses it. Use an even viewport ${odd.join(' and ')} or an even scale.`);
   const storyboard = JSON.parse(await fs.readFile(opts.storyboard, 'utf8'));
   const pace = { ...DEFAULT_PACE, ...paceOf(storyboard).capture, ...(o.pace ?? {}) };
   const known = new Map();
@@ -276,8 +279,10 @@ export async function startCapture(o) {
 
   // A real touch swipe that scrolls by delta CSS px, in strokes of at most
   // 60 % of the screen, along the column of box when given. Returns each
-  // stroke's path, for the finger the video draws.
+  // stroke's path, for the finger the video draws: none when delta is a few px.
   async function swipeBy(delta, box, duration) {
+    // A few px: no swipe at all. A touch that hardly moves is read as a tap on whatever is under it.
+    if (Math.abs(delta) < 10) return [];
     const { width: w, height: h } = opts.viewport;
     const x = Math.round(Math.min(Math.max(box ? box.x + box.width / 2 : w / 2, w * 0.2), w * 0.8));
     const strokes = Math.max(1, Math.ceil(Math.abs(delta) / (h * 0.6)));
@@ -304,20 +309,30 @@ export async function startCapture(o) {
   // On a phone, a fixed bar (a bottom tab bar, a sticky header) can cover the
   // element: the tap would hit the bar. Swipe the element up to the top third
   // first, recorded like scroll(). Returns its new box, or null when clear.
-  async function uncover(loc, p) {
+  // When the page cannot scroll far enough (the element sits at its bottom),
+  // the bar still covers it: throw, naming the bar, rather than tap the bar.
+  async function uncover(loc, p, position) {
     if (!touch || !loc) return null;
-    const covered = await loc.evaluate((el, [x, y]) => {
+    // What covers the point, described (tag#id.class), or null when the element itself is hit.
+    const coverAt = (q) => loc.evaluate((el, [x, y]) => {
       const hit = document.elementFromPoint(x, y);
-      return !hit || !(el === hit || el.contains(hit));
-    }, [p.x, p.y]).catch(() => false);
-    if (!covered) return null;
+      if (hit && (el === hit || el.contains(hit))) return null;
+      if (!hit) return 'nothing (the point is off the page)';
+      const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/).filter(Boolean).slice(0, 3).map((c) => `.${c}`).join('') : '';
+      return `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ''}${cls}`;
+    }, [q.x, q.y]).catch(() => null);
+    if (!(await coverAt(p))) return null;
     const began = now();
     const box = await loc.boundingBox();
     if (!box) return null;
     const swipe = await swipeBy(box.y - opts.viewport.height / 3, box, pace.scroll);
-    need().actions.push({ type: 'scroll', start: round(began), end: round(now()), swipe });
+    if (swipe.length) need().actions.push({ type: 'scroll', start: round(began), end: round(now()), swipe });
     await sleep(0.4);
-    return loc.boundingBox();
+    const after = await loc.boundingBox();
+    if (!after) return null;
+    const still = await coverAt(pointIn(after, position));
+    if (still) throw new Error(`The element to tap is still covered by ${still} after swiping: the page cannot scroll it clear of the bar. Hide the bar (hide option) or tap another element.`);
+    return after;
   }
 
   // A click with the mouse, or a tap with the finger on a phone.
@@ -429,11 +444,15 @@ export async function startCapture(o) {
      */
     async click(target, { position, navigates = false, until, cut, pause } = {}) {
       const s = need();
-      const start = now();
+      let start = now();
       let { box, label } = await boxOf(target);
       let p = pointIn(box, position);
-      const clear = await uncover(lastLoc, p);
-      if (clear) p = pointIn((box = clear), position);
+      const clear = await uncover(lastLoc, p, position);
+      // After a swipe the ring starts where the element came to rest, not while the page still slides.
+      if (clear) {
+        p = pointIn((box = clear), position);
+        start = now();
+      }
       await moveTo(p.x, p.y);
       arrived();
       await sleep(pace.beforeClick);
@@ -457,12 +476,16 @@ export async function startCapture(o) {
       if (!target) lastLoc = null; // the focused field: keep lastBox, never an earlier element's locator
       let box = lastBox;
       let label = '';
-      const start = now();
+      let start = now();
       if (target) {
         ({ box, label } = await boxOf(target));
         let p = pointIn(box, position);
-        const clear = await uncover(lastLoc, p);
-        if (clear) p = pointIn((box = clear), position);
+        const clear = await uncover(lastLoc, p, position);
+        // After a swipe the ring starts where the element came to rest, not while the page still slides.
+        if (clear) {
+          p = pointIn((box = clear), position);
+          start = now();
+        }
         await moveTo(p.x, p.y);
         arrived();
         await sleep(pace.beforeClick);
@@ -509,6 +532,7 @@ export async function startCapture(o) {
       const delta = box ? box.y - opts.viewport.height / 3 : 0;
       if (touch) {
         const swipe = await swipeBy(delta, box, duration);
+        if (!swipe.length) return; // already in place: no swipe, nothing to record
         s.actions.push({ type: 'scroll', start: round(began), end: round(now()), swipe });
         await sleep(0.4);
         return;

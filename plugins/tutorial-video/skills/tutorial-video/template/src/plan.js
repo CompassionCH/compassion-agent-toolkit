@@ -45,14 +45,16 @@ export const bandOf = (brand) => (RULES.format === 'portrait' ? brand.layout?.po
 
 /**
  * The phone viewport (CSS px) whose screen fills the portrait stage, `width`
- * wide: the capture's default with `phone: true`.
+ * wide: the capture's default with `phone: true`. Both sides are even: the
+ * video encoder (libx264, yuv420p) refuses an odd size, whatever the scale.
  */
 export function phoneViewport(brand, width = 390) {
+  if (!Number.isInteger(width) || width % 2) throw new Error(`The phone width must be an even number of CSS px, not ${width}: the video encoder refuses an odd size (try ${Math.round(width) + 1})`);
   const f = FORMATS.portrait;
   const inset = brand.layout?.portrait?.inset ?? brand.layout?.inset ?? 0;
   const w = f.width * (1 - 2 * inset);
   const h = f.height - 2 * f.width * inset;
-  return { width, height: Math.round((width * h) / w) };
+  return { width, height: 2 * Math.round((width * h) / w / 2) };
 }
 
 /** Actions that act on the app; a step with none of them only shows something. */
