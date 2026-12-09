@@ -57,6 +57,9 @@ export function phoneViewport(brand, width = 390) {
   return { width, height: 2 * Math.round((width * h) / w / 2) };
 }
 
+/** The easing of every capture move (pointer, swipe) and of the fingertip the video draws along a swipe: cubic in and out. */
+export const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
+
 /** Actions that act on the app; a step with none of them only shows something. */
 export const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
 /** Step kinds in the storyboard: an action (the default) or an orientation, which says what the screen shows and acts on nothing. */

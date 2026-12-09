@@ -1,6 +1,6 @@
 import { useCurrentFrame } from 'remotion';
 import { brand } from '../data';
-import { cameraAt, cursorAt, project, sourceAt, toStage } from '../plan.js';
+import { cameraAt, cursorAt, ease, project, sourceAt, toStage } from '../plan.js';
 import type { Plan } from '../Tutorial';
 import { alpha, springIn } from './motion';
 
@@ -55,7 +55,7 @@ const Finger: React.FC<{ plan: Plan }> = ({ plan }) => {
     const pad = Math.round(0.2 * fps);
     if (frame < w.from - pad || frame >= w.to + pad) return;
     const p = Math.min(1, Math.max(0, (frame - w.from) / Math.max(1, w.to - w.from)));
-    const e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+    const e = ease(p); // the capture's own easing: the finger stays on the page
     const pos = at({ x: w.a.x + (w.b.x - w.a.x) * e, y: w.a.y + (w.b.y - w.a.y) * e });
     const show = frame < w.from ? (frame - (w.from - pad)) / pad : frame > w.to ? 1 - (frame - w.to) / pad : 1;
     out.push(dot(`s${i}`, pos, show));

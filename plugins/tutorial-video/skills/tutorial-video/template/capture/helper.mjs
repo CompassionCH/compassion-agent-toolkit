@@ -5,7 +5,7 @@ import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ACTS, paceOf, phoneViewport } from '../src/plan.js';
+import { ACTS, ease, paceOf, phoneViewport } from '../src/plan.js';
 
 // The brisk pace. The storyboard's pace (PACES in src/plan.js) overrides it,
 // and startCapture's `pace` option overrides both.
@@ -27,7 +27,6 @@ const DEFAULT_PACE = {
 };
 
 const sleep = (s) => new Promise((r) => setTimeout(r, Math.max(0, s * 1000)));
-const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
 
 function run(cmd, args) {

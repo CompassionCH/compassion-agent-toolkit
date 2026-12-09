@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToStage, buildPlan, cameraAt, CHECKLIST, FORMATS, highlightAt, INTRO, phoneViewport, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, cameraAt, CHECKLIST, ease, FORMATS, highlightAt, INTRO, phoneViewport, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -648,4 +648,11 @@ test('a phone viewport is even on both sides, so the encoder accepts the video a
   // 375 used to give 375×689: a 1125×2067 video, which libx264 with yuv420p refuses.
   assert.throws(() => phoneViewport(brand, 375), /even number/);
   assert.throws(() => phoneViewport(brand, 393), /even number/);
+});
+
+test('the fingertip eases like the capture swipe: cubic in and out', () => {
+  assert.equal(ease(0), 0);
+  assert.equal(ease(0.5), 0.5);
+  assert.equal(ease(1), 1);
+  assert.equal(ease(0.25), 4 * 0.25 ** 3);
 });

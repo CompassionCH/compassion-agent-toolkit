@@ -83,6 +83,7 @@ export function formatOf(viewport: { width: number; height: number } | undefined
 export function setFormat(viewport: { width: number; height: number } | undefined): Format;
 export function bandOf(brand: unknown): number;
 export function phoneViewport(brand: unknown, width?: number): { width: number; height: number };
+export const ease: (p: number) => number;
 
 export const RULES: {
   fps: number;
