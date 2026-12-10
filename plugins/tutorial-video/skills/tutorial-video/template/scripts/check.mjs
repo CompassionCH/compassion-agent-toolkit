@@ -139,13 +139,15 @@ if (!plan) {
   // Captions on screen long enough.
   for (const c of plan.captions) {
     const on = (c.to - c.from) / fps;
-    if (on + 1e-6 < readingTime(c.text, pace)) err('captions', `"${plainText(c.text)}" shows ${s2(on)} s, needs ${s2(readingTime(c.text, pace))} s`);
+    // A growing caption needs reading time for its added words only.
+    if (on + 1e-6 < readingTime(c.read, pace)) err('captions', `"${plainText(c.read)}" shows ${s2(on)} s, needs ${s2(readingTime(c.read, pace))} s`);
   }
 
   // Rhythm: a hold after each click before the camera moves.
   const moves = plan.cameraKeys.filter((k) => !k.snap);
+  // A pull-back as a click loads another view is exempt: the new view shows whole at once.
   for (const c of plan.clicks) {
-    const next = moves.find((k) => k.f > c.f);
+    const next = moves.find((k) => k.f > c.f && !k.nav);
     if (next && (next.f - c.f) / fps < pace.holdAfterClick - 1e-6) err('rhythm', `the camera moves ${s2((next.f - c.f) / fps)} s after the click at ${s2(c.f / fps)} s; hold at least ${pace.holdAfterClick} s`);
   }
 

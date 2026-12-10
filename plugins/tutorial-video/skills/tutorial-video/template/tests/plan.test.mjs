@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, INTRO, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -10,8 +10,8 @@ const storyboard = {
   intro: { title: 'Intro', subtitle: 'Sub' },
   outro: { title: 'Done' },
   chapters: [
-    { id: 'a', title: 'First', steps: [{ id: 's1', caption: 'Choose **Save** now.' }, { id: 's2', caption: 'A much longer caption that needs many more seconds to read than the action takes.' }] },
-    { id: 'b', title: 'Second', steps: [{ id: 's3', caption: 'Tiny target.' }] },
+    { id: 'a', title: 'First', steps: [{ id: 's1', caption: 'Choose **Save** now.', camera: 'target' }, { id: 's2', caption: 'A much longer caption that needs many more seconds to read than the action takes.', camera: 'target' }] },
+    { id: 'b', title: 'Second', steps: [{ id: 's3', caption: 'Tiny target.', camera: 'target' }] },
   ],
   translations: { pl: { s1: 'Wybierz **Save**.', 'chapter:a': 'Pierwszy' } },
 };
@@ -28,6 +28,7 @@ const timeline = {
   ],
 };
 const plan = buildPlan({ storyboard, timeline, brand });
+const globalStoryboard = storyboard;
 const fps = RULES.fps;
 
 test('reading time follows the pace, bold marks ignored', () => {
@@ -140,6 +141,9 @@ test('an orientation step acts on nothing: no read-first lead, held until its ca
 test('the read-first pause waits until the pointer has reached the element, and the step lasts as long', () => {
   const target = box(300, 600, 200, 40);
   const actions = [{ type: 'focus', ring: true, start: 0.3, end: null, box: target, label: '' }, click(1.5, 2, target)];
+  // On the whole screen: a step that zooms holds its ring until the camera has arrived.
+  const storyboard = structuredClone(globalStoryboard);
+  delete storyboard.chapters[0].steps[0].camera;
   const before = buildPlan({ storyboard, timeline: oneStep(actions), brand });
   const tl = oneStep(actions);
   tl.steps[0].readAt = 1.2; // the pointer rested beside the element (cap.focus with a ring)
@@ -264,10 +268,10 @@ test('a cut removes its source time from the video', () => {
   assert.equal(outputAt(plan, 4), outputAt(plan, 5));
 });
 
-test("the camera holds the pace's time after a click before moving", () => {
+test("the camera holds the pace's time after a click before moving, except to pull back as the view changes", () => {
   const moves = plan.cameraKeys.filter((k) => !k.snap);
   for (const c of plan.clicks) {
-    const next = moves.find((k) => k.f > c.f);
+    const next = moves.find((k) => k.f > c.f && !k.nav);
     if (next) assert.ok((next.f - c.f) / fps >= plan.pace.holdAfterClick, `${(next.f - c.f) / fps}`);
   }
 });
@@ -460,4 +464,134 @@ test('the cursor check judges a ring only while the spotlight is on it', () => {
   tl.steps[0].cursor = [[0, 1500, 820], [2.5, 1500, 820], [3, 400, 320], [5.9, 400, 320]];
   const away = ringsAwayFromCursor(buildPlan({ storyboard, timeline: tl, brand }));
   assert.deepEqual(away.map((x) => x.ring.box), [a]);
+});
+
+// Camera rules: one emphasis per element, never zoomed across a change of view, no zoomed pan between distant places.
+const camStoryboard = {
+  title: 'C',
+  lang: 'en',
+  intro: { title: 'Intro' },
+  outro: { title: 'Done' },
+  chapters: [
+    {
+      id: 'c',
+      title: 'Camera',
+      steps: [
+        { id: 'menu', caption: 'Choose **Pictures**.', zoom: 1.8 },
+        { id: 'field', caption: 'Type the name.' },
+        { id: 'zoom', caption: 'Choose **Edit**.', zoom: 1.8 },
+        { id: 'next', caption: 'Choose **Add**.', zoom: 1.8 },
+        { id: 'far', caption: 'Choose **Save**.', zoom: 1.8 },
+      ],
+    },
+  ],
+};
+const camTimeline = {
+  app: { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 },
+  video: { file: 'capture/screen.mp4', width: 3840, height: 2160, fps: 60, duration: 16 },
+  frames: [0],
+  cuts: [],
+  steps: [
+    { id: 'menu', start: 0, end: 3, target: box(100, 100, 120, 40), actions: [{ type: 'click', start: 0.3, end: 1.5, t: 1.5, at: [160, 120], box: box(100, 100, 120, 40), label: 'Pictures', nav: true }], shortcuts: [], cursor: [[0, 900, 500], [1.4, 160, 120]] },
+    { id: 'field', start: 3, end: 7, target: box(1300, 600, 120, 40), actions: [{ type: 'type', start: 4, end: 6, box: box(1300, 600, 120, 40), keys: [5.5, 5.6, 5.7], label: '' }], shortcuts: [], cursor: [[3, 160, 120], [4.8, 1360, 620]] },
+    { id: 'zoom', start: 7, end: 10, target: box(1300, 700, 80, 30), actions: [{ type: 'click', start: 7.2, end: 9.4, t: 9.4, at: [1340, 715], box: box(1300, 700, 80, 30), label: 'Edit' }], shortcuts: [], cursor: [[7, 1360, 620], [9.3, 1340, 715]] },
+    { id: 'next', start: 10, end: 12, target: box(1300, 660, 80, 30), actions: [{ type: 'click', start: 10.2, end: 11.4, t: 11.4, at: [1340, 675], box: box(1300, 660, 80, 30), label: 'Add' }], shortcuts: [], cursor: [[10, 1340, 715], [11.3, 1340, 675]] },
+    { id: 'far', start: 12, end: 16, target: box(100, 300, 80, 30), actions: [{ type: 'click', start: 13, end: 14.2, t: 14.2, at: [140, 315], box: box(100, 300, 80, 30), label: 'Save' }], shortcuts: [], cursor: [[12, 1340, 675], [14, 140, 315]] },
+  ],
+};
+const camPlan = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand });
+const stepOf = (id) => camPlan.steps.find((s) => s.id === id);
+const keysOf = (id) => camPlan.cameraKeys.filter((k) => k.step === id && !k.nav);
+
+test('a step without zoom stays on the whole screen, its ring on the element', () => {
+  const field = stepOf('field');
+  for (let f = field.from; f < field.to; f++) assert.ok(cameraAt(camPlan, f).z <= 1.0001);
+  assert.equal(field.rings.length, 1);
+});
+
+test('a click that loads another view pulls the camera back to the whole screen', () => {
+  const menu = stepOf('menu');
+  const nav = camPlan.cameraKeys.find((k) => k.nav);
+  assert.ok(nav, 'a pull-back key');
+  assert.equal(nav.cam.z, 1);
+  assert.ok(nav.f > menu.clicks[0].f && nav.f < menu.to);
+});
+
+test('a step that zooms goes straight in, and its ring waits until the camera has arrived', () => {
+  const zoom = stepOf('zoom');
+  const k = keysOf('zoom');
+  assert.equal(k.length, 1);
+  assert.equal(k[0].f, zoom.from);
+  assert.ok(k[0].cam.z > 1.05);
+  assert.ok(zoom.rings[0].from >= zoom.from + Math.round(brand.camera.duration * 0.6 * fps) - 1, 'no ring on the whole screen before the zoom');
+  assert.ok(zoom.rings[0].from < zoom.rings[0].hit);
+});
+
+test('during a zoom the spotlight is not on the element before', () => {
+  const zoom = stepOf('zoom');
+  const before = stepOf('field').rings.at(-1);
+  assert.ok(zoom.rings[0].from - before.to < 2 * fps, 'close enough to share a run without the fix');
+  for (let f = zoom.from; f < zoom.rings[0].from; f++) assert.notEqual(highlightAt(camPlan, f)?.ring, before, `frame ${f}`);
+  assert.equal(highlightAt(camPlan, zoom.rings[0].from).ring, zoom.rings[0]);
+  assert.deepEqual(highlightAt(camPlan, zoom.rings[0].from).box, zoom.rings[0].box, 'its own spotlight, no glide from the element before');
+});
+
+test('the camera stays zoomed for a target inside the close-up, and goes through the whole screen to a distant one', () => {
+  const next = stepOf('next');
+  const far = stepOf('far');
+  const held = stepOf('zoom').cam;
+  assert.equal(keysOf('next').length, 0, 'no move between two close-ups of one area');
+  for (let f = next.from; f < next.to; f++) {
+    const c = cameraAt(camPlan, f);
+    assert.ok(c.z > 1.05, 'still zoomed in the same area');
+    assert.ok(Math.hypot(c.cx - held.cx, c.cy - held.cy) < 1, `no pan at frame ${f}`);
+  }
+  assert.ok(keysOf('far').some((k) => k.cam.z <= 1.0001 && k.f === far.from), 'out to the whole screen first');
+  const minZ = Math.min(...Array.from({ length: far.to - far.from }, (_, i) => cameraAt(camPlan, far.from + i).z));
+  assert.ok(minZ < 1.01, `${minZ}`);
+});
+
+test('a growing caption keeps the words before it and needs reading time for its own words only', () => {
+  const sb = structuredClone(camStoryboard);
+  sb.chapters[0].steps[0].caption = 'A new picture?';
+  sb.chapters[0].steps[1] = { id: 'field', caption: 'This button on your first page takes you to it.', continues: true };
+  const p = buildPlan({ storyboard: sb, timeline: camTimeline, brand });
+  const c = p.captions.find((x) => x.prefix);
+  assert.equal(c.text, 'A new picture? This button on your first page takes you to it.');
+  assert.equal(c.prefix, 'A new picture?');
+  assert.equal(c.read, 'This button on your first page takes you to it.');
+  assert.ok((c.to - c.from) / fps >= readingTime(c.read, p.pace) - 1e-6);
+  assert.ok(toSrt(p).includes('A new picture? This button'));
+});
+
+test('after each card the screen shows still and whole before the first caption', () => {
+  const opens = plan.pieces.filter((p) => p.kind === 'open');
+  assert.equal(opens.length, 2, 'after the intro and after the chapter card');
+  for (const o of opens) {
+    assert.ok(!plan.captions.some((c) => c.from < o.from + o.duration && c.to > o.from), 'no caption over it');
+    assert.ok(!plan.cards.some((c) => c.from < o.from + o.duration && c.to > o.from), 'no card over it');
+    assert.equal(cameraAt(plan, o.from).z, 1);
+  }
+  assert.equal(opens[0].duration, Math.round(PACES.relaxed.open * fps));
+});
+
+test('ring: false on a step drops the rings of its clicks, not of a ringed focus', () => {
+  const sb = structuredClone(camStoryboard);
+  sb.chapters[0].steps[2].ring = false;
+  const tl = structuredClone(camTimeline);
+  const p = buildPlan({ storyboard: sb, timeline: tl, brand });
+  assert.equal(p.steps.find((s) => s.id === 'zoom').rings.length, 0);
+  tl.steps[2].actions.unshift({ type: 'focus', ring: true, start: 7.1, end: null, box: box(1200, 650, 300, 120), label: '' });
+  const q = buildPlan({ storyboard: sb, timeline: tl, brand });
+  assert.equal(q.steps.find((s) => s.id === 'zoom').rings.length, 1);
+});
+
+test('the title card stays until its title is read, with time to spare, never under the minimum', () => {
+  const short = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand: { ...brand, timing: {} } });
+  assert.equal(short.cards[0].to, Math.round(INTRO.min * RULES.fps), 'a one-word title holds the minimum');
+  const title = 'See the new pictures of your sponsored child and download them to keep';
+  const long = buildPlan({ storyboard: { ...camStoryboard, intro: { title, subtitle: 'MyCompassion' } }, timeline: camTimeline, brand: { ...brand, timing: {} } });
+  const need = readingTime(`${title} MyCompassion`, PACES.relaxed) + INTRO.extra;
+  assert.ok(need > INTRO.min);
+  assert.equal(long.cards[0].to, Math.round(need * RULES.fps), 'a long title holds its reading time plus the extra');
 });

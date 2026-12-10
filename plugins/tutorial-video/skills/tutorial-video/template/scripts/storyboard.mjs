@@ -28,7 +28,7 @@ storyboard.chapters.forEach((c, i) => {
     chapter += Math.max(need, (s.target_s ?? 0) + lead);
     // The ring's label is on screen too: the human approves its words with the caption.
     const label = tx.label(s);
-    return `| ${cell(s.id)} | ${s.kind ?? 'action'} | ${cell(cap)}${label ? `<br>Ring label: «${cell(label)}»` : ''} | ${s.target_s ?? '–'} | ${need.toFixed(1)} | ${s.camera ?? 'target'}${s.zoom ? ` ×${s.zoom}` : ''} |`;
+    return `| ${cell(s.id)} | ${s.kind ?? 'action'} | ${s.continues ? '… ' : ''}${cell(cap)}${label ? `<br>Ring label: «${cell(label)}»` : ''} | ${s.target_s ?? '–'} | ${need.toFixed(1)} | ${s.camera ?? (s.zoom != null ? 'target' : 'wide')}${s.zoom ? ` ×${s.zoom}` : ''} |`;
   });
   total += chapter;
   lines.push(`## ${String(i + 1).padStart(2, '0')} ${cell(tx.chapter(c))} (about ${chapter.toFixed(0)} s, card included)`, '', '| Step | Kind | Caption | Planned s | Caption needs s | Camera |', '|---|---|---|---|---|---|', ...rows, '');

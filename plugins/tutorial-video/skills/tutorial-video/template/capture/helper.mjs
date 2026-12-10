@@ -257,7 +257,12 @@ export async function startCapture(o) {
 
   async function settle({ navigates, until, cut, clickAt }) {
     if (!navigates && !until) return;
-    if (until) await locate(until).waitFor({ state: 'visible' });
+    if (until) {
+      const el = locate(until);
+      await el.waitFor({ state: 'visible' });
+      // An image shows empty until it has loaded: wait for it inside the cut.
+      await el.evaluate((n) => (n.tagName === 'IMG' && !n.complete ? n.decode().catch(() => {}) : null)).catch(() => {});
+    }
     await page.waitForLoadState('load');
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
     await sleep(0.3);
@@ -301,7 +306,14 @@ export async function startCapture(o) {
      */
     async focus(target, { ring = false, text, rest } = {}) {
       const s = need();
-      const { box, label } = await boxOf(target, text);
+      // A list of targets: one box around them all, for a group the viewer knows as one (the filters).
+      const targets = Array.isArray(target) ? target : [target];
+      const parts = [];
+      for (const t of targets) parts.push(await boxOf(t, targets.length > 1 ? undefined : text));
+      // Bringing a later part into view can move the earlier ones: measure them all again.
+      if (parts.length > 1) for (const [i, t] of targets.entries()) parts[i].box = (await locate(t).boundingBox()) ?? parts[i].box;
+      const box = parts.length > 1 ? union(parts.map((p) => p.box)) : parts[0].box;
+      const label = parts.map((p) => p.label).filter(Boolean).join(' · ');
       s.focus = s.focus ? union([s.focus, box]) : box;
       s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label, ...(ring && rest === false ? { rest } : {}), ...(text ? { measured: true } : {}) });
       lastBox = box;
@@ -355,7 +367,8 @@ export async function startCapture(o) {
       const nav = navigates ? page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() }) : null;
       await page.mouse.up();
       if (nav) await nav;
-      s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label });
+      // nav: the click changes the view; the camera shows the new one whole.
+      s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label, ...(navigates || until ? { nav: true } : {}) });
       lastBox = box;
       if (navigates || until) await settle({ navigates, until, cut, clickAt: at });
       else await sleep(pause ?? pace.afterClick);

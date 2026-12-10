@@ -19,7 +19,7 @@
       "title": "Log in",
       "steps": [
         { "id": "log-in", "caption": "Enter your username and password, then choose **Log In**.", "target_s": 7 },
-        { "id": "dashboard", "caption": "This is the **Dashboard**.", "camera": "wide", "target_s": 2.5 },
+        { "id": "dashboard", "caption": "This is the **Dashboard**.", "target_s": 2.5 },
         { "id": "type-title", "caption": "Type the new title.", "zoom": 1.7, "target_s": 2.5 }
       ]
     }
@@ -38,9 +38,11 @@
 | `chapters[].id`, `steps[].id` | Stable ids: `cap.step(id)` and translations refer to them. |
 | `steps[].caption` | One idea. `**Label**` marks a UI label, shown in the emphasis colour and as `<b>` in the `.srt`. An empty caption is allowed for a short moving step. |
 | `steps[].target_s` | Planned seconds for the human to review, an estimate. The video gives each step what the capture takes (plus its read-first pause), held until its caption is read; `npm run check` warns when the caption needs more than planned. |
-| `steps[].camera` | `target` (default when the step acts on or focuses an element) or `wide` (the whole screen). |
+| `steps[].camera` | `wide` (the default: the whole screen, a ring on the element) or `target` (zoom in on the step's element). A step with `zoom` zooms in. See [Framing](#framing). |
 | `steps[].label` | Optional, shown in a pill by the step's ring: the element's name as the app writes it ("Website › Banner text"), or, on the step that shows a value elsewhere, where it comes from ("From: Website › Banner text"). It tells the viewer what the ring points at without reading the caption. |
-| `steps[].zoom` | Preferred zoom for this step, 1 to 2; the camera still zooms out to fit the target. The default is `brand.json` `camera.zoom`. |
+| `steps[].zoom` | Zoom in on this step's element, 1 to 2, for an element too small to see on the whole screen; the camera still zooms out to fit the target. `camera: "target"` without `zoom` uses `brand.json` `camera.zoom`. |
+| `steps[].ring` | `false`: the step's clicks and typing get no ring, for a control the viewer finds without help (the arrows of a picture viewer). A ringed `cap.focus` still shows. |
+| `steps[].continues` | `true`: this step's caption adds to the step before it (same chapter), which stays on screen. See [Framing](#framing). |
 | `steps[].kind` | `action` (the default) or `orientation`: a step that says what the screen shows and acts on nothing. It gets its reading time, no read-first pause, a ring on what its caption names, and the cursor beside it. `npm run check` reports an error when such a step's capture acts or rings nothing; the scroll `focus` makes to bring the element into view does not count. See [Explaining before doing](#explaining-before-doing). |
 
 ## Writing captions
@@ -79,9 +81,21 @@ A video that only says what to click teaches the clicks, not the app. Where a sc
 
 ## Showing cause and effect
 
-- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` orientation step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it.
+- **A new screen whole, then close in.** When the viewer arrives on a screen they have not seen, give it a `wide` orientation step whose caption names it ("This is the trip's **Website** tab."), then the steps that act on it. The camera follows the same idea at every step: see [Framing](#framing).
 - **A value, then where it shows.** When a step sets a value that shows somewhere else (a web page, a report, a list), follow it with a step that goes there (`cap.goto`, or the menu the viewer would use) and one that rings the value (`cap.focus(…, { ring: true })`), captioned with where it comes from: "The **Banner text** shows under the dates."
 - **Before and after.** When an action makes something appear or disappear (a line, a button, a section), let the viewer see that place before and after. A step has one framing, and `cap.focus` sets it for the whole step, so either give the "before" a short step of its own (`cap.focus(place)`, captioned with what is there now), or focus the action's step on a container that holds both the control and the place that changes.
+
+## Framing
+
+The viewer must always know where on the page they are, without the camera moving more than it needs to. Plan each step from the step before it and the step after it.
+
+1. **One emphasis per element.** Either ring the element on the whole screen and act (the default: a ring is enough to show where it is), or zoom in on it and ring it once the camera has arrived (`zoom` on the step, only for an element too small to see on the whole screen). Never ring it on the whole screen, remove the ring, zoom in, then ring it again.
+2. **Decide the zoom per transition, from the next step.** When a click sends the viewer to another page, another view or another area of the page, the camera leaves the close-up: it pulls back to the whole screen as a `navigates` or `until` click or a `goto` loads another view. Stay zoomed in only when the next action is inside the same zoomed area.
+3. **No pan while zoomed in.** Never move a close-up across the page: it reads as a moving view the eye cannot follow. Between two zoomed steps whose targets are not in one close-up, the composition goes through the whole screen.
+4. **Scroll wide, then act.** A scroll while the camera zooms reads as a jump. Bring the element into view in a step on the whole screen, by script and smoothly (see the scroll note in [Odoo](apps/odoo.md)). This holds for the first step too: the recording starts on the top of the first page.
+5. **Present a page on the whole screen.** To present what a page holds (a section, the filters, the list), give each part an orientation step that rings it without zooming. One ring may hold a group that any viewer knows as one thing (the filters, a toolbar): `cap.focus([a, b], { ring: true })`. Things specific to this app, which the viewer does not know yet, each get their own ring and caption. Leave out a ring the viewer does not need (`"ring": false`).
+6. **Text bit by bit.** When a caption has two parts that go with two moments ("A new picture?", then, after a scroll, "This button on your first page takes you to it."), split it over two steps and mark the second `"continues": true`: the first part stays on screen and the second fades in after it. Only the added words count for its reading time.
+7. **A clean start.** After the title card, the screen shows still and whole for a moment (`PACES.<pace>.open`, or `brand.json` `timing.open`), with no caption, before the first step. Check the first seconds of the render for a caption, a scroll or a zoom that flashes by.
 
 ## Translations
 

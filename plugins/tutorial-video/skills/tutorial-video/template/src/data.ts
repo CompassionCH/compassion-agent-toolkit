@@ -18,6 +18,6 @@ export type Brand = {
   cards?: { thread?: 'top' | 'bottom'; drift?: number; titleSize?: number };
   layout?: { inset?: number; radius?: number; captionBand?: number; targetPadding?: number };
   camera?: { zoom?: number; duration?: number };
-  timing?: { intro?: number; chapterCard?: number; outro?: number };
+  timing?: { intro?: number; chapterCard?: number; outro?: number; open?: number };
   sound?: { click?: number; key?: number };
 };

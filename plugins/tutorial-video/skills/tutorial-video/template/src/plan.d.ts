@@ -12,7 +12,7 @@ export type Piece = { kind: string; step?: string; chapter?: number; from: numbe
 export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; items?: string[]; index?: number };
 export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
 /** guide: the pointer is meant to come to the ring (not a focus with rest: false). compact: measured on words. label: the step's label, on its last ring. */
-export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean; label?: string };
+export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean; label?: string; /** The first ring after a zoom: it starts its own highlight run. */ afterZoom?: boolean };
 export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
 export type Shortcut = { f: number; keys: string[] };
@@ -24,6 +24,8 @@ export type Step = {
   caption: string;
   captionPosition: 'top' | 'bottom';
   cam: Camera;
+  /** The same screen whole: where the camera passes between two places not in one close-up. */
+  overview: Camera;
   target: Box | null;
   rings: Ring[];
   clicks: Click[];
@@ -35,9 +37,13 @@ export type Step = {
   leadFrom: number;
   natural: number;
   targetSeconds?: number;
+  /** Output frame where a click or an address loads another view, or null. */
+  nav: number | null;
 };
-export type Caption = { text: string; from: number; to: number; chapter: number; position: 'top' | 'bottom' };
-export type CameraKey = { f: number; cam: Camera; snap?: boolean; duration?: number; step?: string };
+/** read: the words that need reading time; prefix: a growing caption's text already on screen (text = prefix + read). */
+export type Caption = { text: string; read: string; prefix?: string; from: number; to: number; chapter: number; position: 'top' | 'bottom' };
+/** nav: the pull-back as a click loads another view, exempt from the hold after a click. */
+export type CameraKey = { f: number; cam: Camera; snap?: boolean; duration?: number; step?: string; nav?: boolean };
 
 export type Plan = {
   fps: number;
@@ -91,6 +97,8 @@ export type Pace = {
   holdAfterClick: number;
   resultMin: number;
   camera: number;
+  /** Seconds of still, whole screen after a card, before the first caption. */
+  open: number;
   chapterMax: number;
   capture: Record<string, number>;
 };
@@ -102,6 +110,7 @@ export function plainText(text: string | undefined): string;
 export function wordCount(text: string | undefined): number;
 export function readingTime(text: string | undefined, pace?: Pace): number;
 export const CHECKLIST: { first: number; step: number; tick: number };
+export const INTRO: { min: number; extra: number };
 export function outroTime(outro: { title?: string; items?: string[] } | undefined, pace: Pace, base: number): number;
 export function parseEmphasis(text: string | undefined): { text: string; bold?: boolean }[];
 export function fontDirs(brand: unknown): string[];
