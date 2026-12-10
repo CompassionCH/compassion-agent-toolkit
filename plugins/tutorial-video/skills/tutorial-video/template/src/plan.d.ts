@@ -12,7 +12,7 @@ export type Piece = { kind: string; step?: string; chapter?: number; from: numbe
 export type Card = { kind: 'intro' | 'chapter' | 'outro'; from: number; to: number; title: string; subtitle?: string; items?: string[]; index?: number };
 export type Chapter = { index: number; id: string; title: string; from: number; contentFrom: number; to: number; target: number };
 /** guide: the pointer is meant to come to the ring (not a focus with rest: false). compact: measured on words. label: the step's label, on its last ring. */
-export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean; label?: string };
+export type Ring = { box: Box; from: number; to: number; hit: number | null; guide: boolean; compact: boolean; label?: string; /** The first ring after a zoom: it starts its own highlight run. */ afterZoom?: boolean };
 export type HighlightRun = { from: number; to: number; rings: Ring[] };
 export type Click = { f: number; x: number; y: number };
 export type Shortcut = { f: number; keys: string[] };

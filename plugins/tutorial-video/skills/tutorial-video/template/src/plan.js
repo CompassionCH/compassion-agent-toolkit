@@ -701,6 +701,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
         if (r.from >= arrived) continue;
         r.from = Math.max(r.from, Math.min(arrived, (r.hit ?? r.to) - F(0.3)));
       }
+      // Its first ring opens its own spotlight, after the zoom.
+      if (s.rings[0]) s.rings[0].afterZoom = true;
     }
     // Never zoomed in across a change of view: the new view shows whole.
     if (s.nav != null && s.nav < s.to && zoomed(last)) move(s.nav, WIDE, { nav: true, step: s.id });
@@ -710,14 +712,15 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
   // Highlight runs: rings of one chapter less than 2 s apart share one
   // spotlight, which glides from element to element instead of dimming and
   // undimming the screen at every step. A loading cut between two rings
-  // ends the run: the new page gets its own entrance.
+  // ends the run: the new page gets its own entrance. So does the first ring
+  // of a step that zooms in: no spotlight on the element before during the zoom.
   const cutFrames = cuts.map(([a]) => outputAt(base, a));
   const highlights = [];
   let runChapter = -1;
   for (const { r, chapter } of steps.flatMap((s) => s.rings.map((r) => ({ r, chapter: s.chapter }))).sort((a, b) => a.r.from - b.r.from)) {
     const run = highlights.at(-1);
     const last = run?.rings.at(-1);
-    const joined = run && chapter === runChapter && r.from - run.to < F(2) && !cutFrames.some((c) => c > last.from && c <= r.from);
+    const joined = run && chapter === runChapter && r.from - run.to < F(2) && !cutFrames.some((c) => c > last.from && c <= r.from) && !r.afterZoom;
     if (joined) {
       run.rings.push(r);
       run.to = Math.max(run.to, r.to);

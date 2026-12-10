@@ -527,6 +527,15 @@ test('a step that zooms goes straight in, and its ring waits until the camera ha
   assert.ok(zoom.rings[0].from < zoom.rings[0].hit);
 });
 
+test('during a zoom the spotlight is not on the element before', () => {
+  const zoom = stepOf('zoom');
+  const before = stepOf('field').rings.at(-1);
+  assert.ok(zoom.rings[0].from - before.to < 2 * fps, 'close enough to share a run without the fix');
+  for (let f = zoom.from; f < zoom.rings[0].from; f++) assert.notEqual(highlightAt(camPlan, f)?.ring, before, `frame ${f}`);
+  assert.equal(highlightAt(camPlan, zoom.rings[0].from).ring, zoom.rings[0]);
+  assert.deepEqual(highlightAt(camPlan, zoom.rings[0].from).box, zoom.rings[0].box, 'its own spotlight, no glide from the element before');
+});
+
 test('the camera stays zoomed for a target inside the close-up, and goes through the whole screen to a distant one', () => {
   const next = stepOf('next');
   const far = stepOf('far');
