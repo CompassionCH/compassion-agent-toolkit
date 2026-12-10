@@ -2,7 +2,7 @@
 // the composition renders (after capture). Exit 1 on any ERROR.
 // Flags: --lang=xx checks that language's captions.
 import fs from 'node:fs';
-import { boxToStage, cameraAt, captionBandRect, fontUrls, orientationProblems, outputAt, paceOf, PACES, plainText, projectBox, readingTime, ringsAwayFromCursor, RULES, unknownKinds } from '../src/plan.js';
+import { boxToStage, cameraAt, captionBandRect, fontUrls, orientationProblems, outputAt, paceOf, PACES, plainText, projectBox, readingTime, ringsAwayFromCursor, RULES, unknownKinds, voiceLines } from '../src/plan.js';
 import { flag, load } from './lib.mjs';
 
 const lang = flag('lang');
@@ -16,7 +16,7 @@ if (sb.pace != null && (typeof sb.pace !== 'string' || !Object.hasOwn(PACES, sb.
   console.log(`ERROR [pace] the storyboard's pace "${sb.pace}" is unknown: use ${Object.keys(PACES).join(' or ')}`);
   process.exit(1);
 }
-const { storyboard, brand, timeline, plan } = load(lang);
+const { storyboard, brand, timeline, plan, voice } = load(lang);
 const pace = paceOf(storyboard);
 
 // ------------------------------------------------------------ storyboard
@@ -92,6 +92,17 @@ const dim = brand.highlight?.dim ?? 0.5;
 if (dim < 0 || dim > 0.7) err('brand', `highlight.dim ${dim} is outside 0–0.7: above 0.7 the viewer loses where the element sits on the screen`);
 if (brand.logo && !fs.existsSync(`public/${brand.logo.src}`)) err('brand', `logo public/${brand.logo.src} is missing`);
 for (const f of ['click.wav', 'key-1.wav', 'key-2.wav', 'key-3.wav']) if (!fs.existsSync(`public/sfx/${f}`)) err('audio', `public/sfx/${f} is missing (npm run setup)`);
+// A voice-over is all or nothing: a video that speaks some captions and not others sounds broken.
+if (Object.keys(voice).length) {
+  const voiceLang = lang ?? storyboard.lang;
+  const lines = voiceLines(storyboard, voiceLang);
+  const missing = lines.filter((l) => !(l.id in voice)).map((l) => l.id);
+  if (missing.length) warn('voice', `${lines.length - missing.length} of ${lines.length} lines recorded in ${voiceLang}; missing: ${missing.join(', ')} (out/voice-script.${voiceLang}.md)`);
+  for (const id of Object.keys(voice)) {
+    if (!lines.some((l) => l.id === id)) warn('voice', `the recording "${id}" has no caption line any more: re-record or remove it, then npm run voice`);
+    else if (!fs.existsSync(`public/voice/${voiceLang}/${id}.wav`)) err('voice', `public/voice/${voiceLang}/${id}.wav is missing: run npm run voice -- --lang=${voiceLang}`);
+  }
+}
 
 // ------------------------------------------------------------ capture and plan
 if (!plan) {

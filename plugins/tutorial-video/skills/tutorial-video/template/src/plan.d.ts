@@ -65,6 +65,8 @@ export type Plan = {
   captions: Caption[];
   highlights: HighlightRun[];
   cameraKeys: CameraKey[];
+  /** Recorded voice lines: each from its caption's first frame (f), for `frames`, served from public/ at `src`. */
+  voices: { id: string; f: number; frames: number; src: string }[];
   clicks: Click[];
   keys: number[];
   shortcuts: Shortcut[];
@@ -130,6 +132,8 @@ export function outputAt(plan: Plan, t: number): number;
 export function cursorAt(plan: Plan, t: number): Point | null;
 export function highlightAt(plan: Plan, f: number, glide?: number): { run: HighlightRun; ring: Ring; box: Box } | null;
 export function ringsAwayFromCursor(plan: Plan, near?: number): { step: string; ring: Ring; distance: number }[];
-export function buildPlan(input: { storyboard: unknown; timeline: unknown; brand: unknown; lang?: string }): Plan;
+export function buildPlan(input: { storyboard: unknown; timeline: unknown; brand: unknown; lang?: string; voice?: Record<string, number> }): Plan;
+export function voiceLines(storyboard: unknown, lang?: string): { id: string; chapter: string; text: string; full: string; target?: number }[];
+export const VOICE_TAIL: number;
 export function toSrt(plan: Plan): string;
 export function toChapters(plan: Plan, introTitle: string): string;

@@ -8,7 +8,7 @@ import { RULES } from '../src/plan.js';
 import { capture, flag, fontFile, load, outName, run } from './lib.mjs';
 
 const lang = flag('lang');
-const { storyboard, brand, plan } = load(lang);
+const { storyboard, brand, plan, voice } = load(lang);
 const file = flag('file', `${outName(storyboard, lang)}.mp4`);
 const info = JSON.parse(capture('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-count_frames', file]));
 const v = info.streams.find((s) => s.codec_type === 'video');
@@ -32,7 +32,9 @@ const maxDb = Number(vol.match(/max_volume: (-?[\d.]+) dB/)?.[1]);
 const meanDb = Number(vol.match(/mean_volume: (-?[\d.]+) dB/)?.[1]);
 if (a && Number.isNaN(maxDb)) errors.push('could not measure the audio level');
 else if (a) {
-  expect(maxDb <= -6, `audio peaks at ${maxDb} dB: mix the UI sounds lower (brand.json sound)`);
+  // A voice-over is levelled for speech (peaks under -2 dB); UI sounds alone stay at or below -6 dB.
+  const ceiling = Object.keys(voice).length ? -1 : -6;
+  expect(maxDb <= ceiling, `audio peaks at ${maxDb} dB: mix ${ceiling === -1 ? 'the voice (brand.json sound.voice)' : 'the UI sounds (brand.json sound)'} lower`);
   expect(maxDb >= -45, `audio peaks at ${maxDb} dB: the UI sounds are inaudible`);
 }
 
