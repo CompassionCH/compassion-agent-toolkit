@@ -58,6 +58,8 @@ The child's Compassion site is a **centre**, where English says *project*: `Mein
 - Interface buttons are **infinitive** in German and French (`Hinzufügen`, `Ajouter`) and **imperative** in Italian (`Aggiungi`).
 - German, French and Italian write `2FA` out as a phrase (two-factor authentication).
 - Example names: `Max Mustermann` (de), `Jean Dupont` (fr), `Mario Rossi` (it), in place of `John Doe`.
+- Phone numbers use the **Swiss national format** with the leading `0`, in every language: `031 552 21 24`, `079 622 31 97`. Never `+41 (0)31 …` or `+41 31 …`: the international form can be derived from it.
+- Contact numbers in supporter communications: Italian `031 552 21 24`; communications in English `031 552 21 25`.
 
 ## Traps in the MyCompassion portal strings
 
