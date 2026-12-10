@@ -97,6 +97,8 @@ export type Pace = {
   holdAfterClick: number;
   resultMin: number;
   camera: number;
+  /** Seconds of still, whole screen after a card, before the first caption. */
+  open: number;
   chapterMax: number;
   capture: Record<string, number>;
 };
