@@ -690,8 +690,10 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       move(s.from, s.overview, { step: s.id });
       zoomAt = s.from + F(camDuration);
     }
-    const zoomsIn = zoomed(s.cam) && !sameCam(last, s.cam);
-    move(zoomAt, s.cam, { step: s.id });
+    // Already inside the close-up: the camera stays where it is, no pan zoomed in.
+    const stays = sameArea && zoomed(last) && zoomed(s.cam);
+    const zoomsIn = !stays && zoomed(s.cam) && !sameCam(last, s.cam);
+    if (!stays) move(zoomAt, s.cam, { step: s.id });
     if (zoomsIn) {
       // Zoom, then the ring: no ring on the whole screen that the zoom then moves.
       const arrived = zoomAt + F(camDuration * 0.6);

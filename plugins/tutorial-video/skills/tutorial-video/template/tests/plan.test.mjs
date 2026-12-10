@@ -530,7 +530,13 @@ test('a step that zooms goes straight in, and its ring waits until the camera ha
 test('the camera stays zoomed for a target inside the close-up, and goes through the whole screen to a distant one', () => {
   const next = stepOf('next');
   const far = stepOf('far');
-  for (let f = next.from; f < next.to; f++) assert.ok(cameraAt(camPlan, f).z > 1.05, 'still zoomed in the same area');
+  const held = stepOf('zoom').cam;
+  assert.equal(keysOf('next').length, 0, 'no move between two close-ups of one area');
+  for (let f = next.from; f < next.to; f++) {
+    const c = cameraAt(camPlan, f);
+    assert.ok(c.z > 1.05, 'still zoomed in the same area');
+    assert.ok(Math.hypot(c.cx - held.cx, c.cy - held.cy) < 1, `no pan at frame ${f}`);
+  }
   assert.ok(keysOf('far').some((k) => k.cam.z <= 1.0001 && k.f === far.from), 'out to the whole screen first');
   const minZ = Math.min(...Array.from({ length: far.to - far.from }, (_, i) => cameraAt(camPlan, far.from + i).z));
   assert.ok(minZ < 1.01, `${minZ}`);
