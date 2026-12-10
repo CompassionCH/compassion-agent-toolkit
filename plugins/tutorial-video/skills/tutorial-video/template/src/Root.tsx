@@ -1,7 +1,10 @@
 import { Composition } from 'remotion';
 import { Tutorial } from './Tutorial';
 import { brand, storyboard, timeline } from './data';
-import { buildPlan, RULES } from './plan.js';
+import { buildPlan, RULES, setFormat } from './plan.js';
+
+// The capture's shape sets the video's: a phone capture makes a portrait video.
+setFormat(timeline.app?.viewport);
 
 export const RemotionRoot: React.FC = () => (
   <Composition

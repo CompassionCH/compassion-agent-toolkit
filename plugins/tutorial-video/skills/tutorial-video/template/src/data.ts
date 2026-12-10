@@ -16,7 +16,7 @@ export type Brand = {
   caption?: { size?: number; width?: number; weight?: number; boldWeight?: number; opacity?: number };
   highlight?: { dim?: number; width?: number; padding?: number; radius?: number; pulse?: boolean; label?: string; labelText?: string };
   cards?: { thread?: 'top' | 'bottom'; drift?: number; titleSize?: number };
-  layout?: { inset?: number; radius?: number; captionBand?: number; targetPadding?: number };
+  layout?: { inset?: number; radius?: number; captionBand?: number; targetPadding?: number; portrait?: { captionBand?: number; inset?: number } };
   camera?: { zoom?: number; duration?: number };
   timing?: { intro?: number; chapterCard?: number; outro?: number; open?: number };
   sound?: { click?: number; key?: number };

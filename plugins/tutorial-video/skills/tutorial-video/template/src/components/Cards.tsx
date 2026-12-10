@@ -1,7 +1,7 @@
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame } from 'remotion';
 import { brand } from '../data';
 import type { Plan } from '../Tutorial';
-import { CHECKLIST } from '../plan.js';
+import { CHECKLIST, RULES } from '../plan.js';
 import { springIn, visibility } from './motion';
 
 type Card = Plan['cards'][number];
@@ -11,10 +11,10 @@ const Thread: React.FC<{ progress: number; edge: 'top' | 'bottom' }> = ({ progre
   const parts = brand.thread ?? [[brand.colors.emphasis, 1]];
   const total = parts.reduce((n, [, w]) => n + w, 0);
   return (
-    <div style={{ position: 'absolute', left: 0, [edge]: 0, height: 12, width: 1920 * progress, overflow: 'hidden' }}>
-      <div style={{ display: 'flex', width: 1920, height: '100%' }}>
+    <div style={{ position: 'absolute', left: 0, [edge]: 0, height: 12, width: RULES.width * progress, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', width: RULES.width, height: '100%' }}>
         {parts.map(([color, w], i) => (
-          <div key={i} style={{ width: (w / total) * 1920, background: color }} />
+          <div key={i} style={{ width: (w / total) * RULES.width, background: color }} />
         ))}
       </div>
     </div>
@@ -34,7 +34,7 @@ const TitleCard: React.FC<{ card: Card; frame: number; fps: number; last: boolea
   const out = card.kind === 'intro' ? 1 - springIn(frame, card.to - (last ? 0.85 : 0.45) * fps, fps, 0.4) : 1;
   const lift = (p: number) => ({ opacity: p * out, transform: `translateY(${(1 - p) * 26 - (1 - out) * 18}px)` });
   return (
-    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: c.cardText, padding: '0 200px' }}>
+    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', color: c.cardText, padding: `0 ${Math.round(RULES.width * 0.1)}px` }}>
       {brand.logo ? (
         <Img src={staticFile(brand.logo.src)} style={{ width: brand.logo.width, marginBottom: 72, ...lift(inT(0)) }} />
       ) : (

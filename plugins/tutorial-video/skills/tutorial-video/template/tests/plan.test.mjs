@@ -1,7 +1,7 @@
 // node --test tests/ — the plan's rules on a synthetic capture, no app needed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { boxToStage, buildPlan, cameraAt, CHECKLIST, highlightAt, INTRO, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
+import { boxToStage, buildPlan, cameraAt, CHECKLIST, ease, FORMATS, highlightAt, INTRO, phoneViewport, orientationProblems, outputAt, PACES, projectBox, readingTime, ringsAwayFromCursor, RULES, sourceAt, toChapters, toSrt, unknownKinds, viewOf } from '../src/plan.js';
 
 const brand = { layout: { inset: 0.035, captionBand: 260 }, camera: { zoom: 1.8, duration: 0.9 }, timing: { intro: 2, chapterCard: 1, outro: 2 } };
 const storyboard = {
@@ -594,4 +594,65 @@ test('the title card stays until its title is read, with time to spare, never un
   const need = readingTime(`${title} MyCompassion`, PACES.relaxed) + INTRO.extra;
   assert.ok(need > INTRO.min);
   assert.equal(long.cards[0].to, Math.round(need * RULES.fps), 'a long title holds its reading time plus the extra');
+});
+
+test('a phone capture makes a portrait video: the screen fills the stage, the caption at the bottom, taps and swipes', () => {
+  const vp = phoneViewport(brand);
+  assert.equal(vp.width, 390);
+  // The camera fixture, shrunk onto the phone's screen.
+  const sx = vp.width / 1920;
+  const sy = vp.height / 1080;
+  const shrink = (b) => b && { x: b.x * sx, y: b.y * sy, width: b.width * sx, height: b.height * sy };
+  const tl = structuredClone(camTimeline);
+  tl.app = { viewport: vp, deviceScaleFactor: 3, touch: true };
+  for (const st of tl.steps) {
+    st.target = shrink(st.target);
+    st.cursor = st.cursor.map(([t, x, y]) => [t, x * sx, y * sy]);
+    for (const a of st.actions) {
+      a.box = shrink(a.box);
+      if (a.at) a.at = [a.at[0] * sx, a.at[1] * sy];
+    }
+  }
+  tl.steps[1].actions.unshift({ type: 'scroll', start: 3.2, end: 3.9, swipe: [{ start: 3.2, end: 3.9, from: [200, 450], to: [200, 150] }] });
+  const p = buildPlan({ storyboard: camStoryboard, timeline: tl, brand });
+  assert.equal(p.format, 'portrait');
+  assert.deepEqual([p.width, p.height], [FORMATS.portrait.width, FORMATS.portrait.height]);
+  assert.ok(p.touch);
+  // The screen fills the stage, whole, at the stage's width less the inset; the caption sits at the bottom over it.
+  assert.equal(p.geo.band, FORMATS.portrait.captionBand);
+  const m = p.width * brand.layout.inset;
+  assert.ok(Math.abs(p.geo.oy - m) < 1 && Math.abs(p.height - m - (p.geo.oy + p.geo.sh)) < 1, 'inset all round');
+  assert.ok(Math.abs(p.geo.sw - p.width * (1 - 2 * brand.layout.inset)) < 1);
+  assert.ok(p.captions.every((c) => c.position === 'bottom'));
+  // A target in a bottom tab bar is framed above the caption.
+  const tab = structuredClone(tl);
+  tab.steps[0].target = { x: 20, y: vp.height - 50, width: 80, height: 40 };
+  const t = buildPlan({ storyboard: camStoryboard, timeline: tab, brand });
+  const seen = projectBox(t.steps[0].cam, boxToStage(t.geo, tab.steps[0].target));
+  assert.ok(seen.y + seen.height <= t.height - t.geo.band + 0.5, 'the tab bar target shows above the caption');
+  assert.equal(p.swipes.length, 1);
+  assert.deepEqual([p.swipes[0].a, p.swipes[0].b], [{ x: 200, y: 450 }, { x: 200, y: 150 }]);
+  assert.ok(p.swipes[0].to > p.swipes[0].from);
+  assert.equal(cameraAt(p, p.steps[0].from).cx, p.width / 2, 'the whole screen by default');
+  // The next landscape plan gets the landscape stage back.
+  const q = buildPlan({ storyboard: camStoryboard, timeline: camTimeline, brand });
+  assert.deepEqual([q.width, q.height, q.format, q.touch], [1920, 1080, 'landscape', false]);
+  assert.equal(RULES.width, 1920);
+});
+
+test('a phone viewport is even on both sides, so the encoder accepts the video at any scale', () => {
+  for (const width of [360, 376, 390, 394, 412, 430]) {
+    const vp = phoneViewport(brand, width);
+    assert.equal(vp.height % 2, 0, `height ${vp.height} for width ${width}`);
+  }
+  // 375 used to give 375×689: a 1125×2067 video, which libx264 with yuv420p refuses.
+  assert.throws(() => phoneViewport(brand, 375), /even number/);
+  assert.throws(() => phoneViewport(brand, 393), /even number/);
+});
+
+test('the fingertip eases like the capture swipe: cubic in and out', () => {
+  assert.equal(ease(0), 0);
+  assert.equal(ease(0.5), 0.5);
+  assert.equal(ease(1), 1);
+  assert.equal(ease(0.25), 4 * 0.25 ** 3);
 });

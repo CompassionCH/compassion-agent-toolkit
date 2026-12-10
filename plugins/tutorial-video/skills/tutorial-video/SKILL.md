@@ -1,6 +1,6 @@
 ---
 name: tutorial-video
-description: Use when making a screen tutorial video of a web app (a walkthrough captured from the real app, with captions instead of a voice), or when re-capturing, re-captioning or translating one.
+description: Use when making a screen tutorial video of a web app (a walkthrough captured from the real app, with captions instead of a voice), or when re-capturing, re-captioning or translating one, or making its phone (portrait) version.
 ---
 
 # Tutorial video
@@ -58,6 +58,7 @@ Done when `npm run check` shows no `picture`, `captions` or `rhythm` error.
 2. Run `npm run stills` and view `out/contact-sheet.jpg` as an image: one still per step at its key frame, and one per card. Judge each still against these questions, and open the full-size file in `out/stills/` when one is unclear:
    - Is the target whole, sharp and clear of the caption panel?
    - Does each element get one emphasis, a ring on the whole screen or a zoom then a ring, never both in turn? No zoom kept across a navigation or a jump to another area, no pan while zoomed in, no scroll during a zoom, and nothing flashing by after the title card (see [Framing](references/storyboard.md#framing)).
+   - On a phone version: does the app's bottom bar stay in view, does each tap show its fingertip, and do the captions say *tap*?
    - Does the title card stay long enough to read the title twice? It holds its reading time plus 1.5 s, at least 4.5 s; a brand with a lower `timing.intro` cuts it short.
    - Is the spotlight on the element in use, and the cursor where the action is?
    - Is the cursor on, or right beside, every ringed element, resting on empty space rather than on the words the caption names (a click lands on its button, so the pause before it holds there)? The eye follows the cursor. `npm run check` warns (`[cursor]`) when it never comes near a ring.
@@ -79,7 +80,7 @@ Done when the probe reports no error and the render sheet shows nothing the stil
 
 `npm run check` and the probe enforce these. The numbers live in `RULES` and `PACES` in `src/plan.js`.
 
-- **Picture:** 1080p at 60 fps from a capture at device scale factor 2, so text stays sharp at zoom 2. Zoom stays between 1 and 2 and never crops the target. The caption stays at the bottom: a target at the bottom of the screen is framed above it.
+- **Picture:** 1080p at 60 fps from a capture at device scale factor 2, so text stays sharp at zoom 2. Zoom stays between 1 and 2 and never crops the target. The caption stays at the bottom: a target at the bottom of the screen is framed above it. A phone version is 1080×1920 from a capture at device scale factor 3: the screen fills the stage and the caption stays at the bottom over it, as in landscape.
 - **Captions:** at least 32 px at 1080p, inside a 5 % safe margin, AA contrast (4.5:1). Each stays on screen for its reading time: at the relaxed pace 1.5 s plus 1 s per 2.2 words (about 130 words a minute), at the brisk pace 1 s plus 1 s per three words. One idea per caption; a UI label as it appears on screen, in bold.
 - **Rhythm:** at the relaxed pace, a caption that announces an action is read on a still frame for half its reading time (2.5 s at most) before the action lands, once the cursor has reached the element. After a click, 1.2 s (relaxed) or 0.6 s (brisk) passes before the camera moves. No still stretch lasts over 2 s without a caption.
 - **Pace:** chapters of 60 to 120 seconds at the relaxed pace, 60 to 90 at the brisk pace.
@@ -90,4 +91,5 @@ Done when the probe reports no error and the render sheet shows nothing the stil
 - **The app's interface changed:** fix the selectors in `capture/capture.mjs` if needed, run `npm run capture`, then the quality loop and the render.
 - **Captions changed:** edit `storyboard.json`; no capture is needed. Step durations follow the new reading times.
 - **Too fast or too slow:** change the storyboard's `pace`, then capture again: the pace sets the cursor, typing and pauses of the capture as well as the composition's timing.
+- **A phone version:** copy the project, capture again with `phone: true` (see [capture](references/capture.md#a-phone-version)): the video comes out in portrait. Say *tap* instead of *click* in the captions, drop `hover`, keep zoom rare.
 - **Another language:** add `translations.<lang>` to the storyboard (see [storyboard](references/storyboard.md#translations)), then `npm run stills -- --lang=<lang>` and `npm run render -- --lang=<lang>`. Captions name labels as they appear on screen, so when the interface language changes too, capture again with an account in that language.

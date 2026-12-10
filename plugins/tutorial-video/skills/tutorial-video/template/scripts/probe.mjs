@@ -49,7 +49,7 @@ for (let i = 0; i < n; i++) {
   labels.push('-label', `${t.toFixed(2)} s`, out);
 }
 const font = brand.font.files[0] ? ['-font', fontFile(brand.font.files[0])] : [];
-run('magick', ['montage', ...font, ...labels, '-tile', '4x', '-geometry', '640x360+8+8', '-pointsize', '20', '-background', '#202124', '-fill', '#ffffff', 'out/render-sheet.jpg']);
+run('magick', ['montage', ...font, ...labels, ...(plan.format === 'portrait' ? ['-tile', '8x', '-geometry', '240x427+8+8'] : ['-tile', '4x', '-geometry', '640x360+8+8']), '-pointsize', '20', '-background', '#202124', '-fill', '#ffffff', 'out/render-sheet.jpg']);
 
 const summary = {
   file,

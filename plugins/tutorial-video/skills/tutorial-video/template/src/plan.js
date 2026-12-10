@@ -15,7 +15,50 @@ export const RULES = {
   frozenMax: 2, // longest still stretch without a caption, seconds
   chapterMin: 60,
   cursorNear: 64, // screen CSS px: the pointer is on, or right beside, a ringed element
+  format: 'landscape',
 };
+
+/**
+ * The video's two formats. A capture taller than wide (a phone) makes a
+ * portrait video: the screen fills the stage and the caption sits at the
+ * bottom over it, as in landscape; captionBand is the height kept clear of
+ * targets.
+ */
+export const FORMATS = {
+  landscape: { width: 1920, height: 1080, deviceScaleFactor: 2, captionBand: 260 },
+  portrait: { width: 1080, height: 1920, deviceScaleFactor: 3, captionBand: 400 },
+};
+
+export const formatOf = (viewport) => (viewport && viewport.height > viewport.width ? 'portrait' : 'landscape');
+
+/** Sets the stage to the capture's format; buildPlan calls it. One project makes one format. */
+export function setFormat(viewport) {
+  const name = formatOf(viewport);
+  const f = FORMATS[name];
+  Object.assign(RULES, { format: name, width: f.width, height: f.height, deviceScaleFactor: f.deviceScaleFactor });
+  Object.assign(WIDE, { cx: f.width / 2, cy: f.height / 2 });
+  return name;
+}
+
+/** The caption band's height: `layout.captionBand`, or in portrait `layout.portrait.captionBand`. */
+export const bandOf = (brand) => (RULES.format === 'portrait' ? brand.layout?.portrait?.captionBand : brand.layout?.captionBand) ?? FORMATS[RULES.format].captionBand;
+
+/**
+ * The phone viewport (CSS px) whose screen fills the portrait stage, `width`
+ * wide: the capture's default with `phone: true`. Both sides are even: the
+ * video encoder (libx264, yuv420p) refuses an odd size, whatever the scale.
+ */
+export function phoneViewport(brand, width = 390) {
+  if (!Number.isInteger(width) || width % 2) throw new Error(`The phone width must be an even number of CSS px, not ${width}: the video encoder refuses an odd size (try ${Math.round(width) + 1})`);
+  const f = FORMATS.portrait;
+  const inset = brand.layout?.portrait?.inset ?? brand.layout?.inset ?? 0;
+  const w = f.width * (1 - 2 * inset);
+  const h = f.height - 2 * f.width * inset;
+  return { width, height: 2 * Math.round((width * h) / w / 2) };
+}
+
+/** The easing of every capture move (pointer, swipe) and of the fingertip the video draws along a swipe: cubic in and out. */
+export const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 
 /** Actions that act on the app; a step with none of them only shows something. */
 export const ACTS = ['click', 'type', 'hover', 'press', 'scroll', 'goto'];
@@ -165,13 +208,26 @@ export function fontUrls(brand) {
 
 // ---------------------------------------------------------------- geometry
 
-/** Where the captured screen sits on the 1920×1080 stage at zoom 1. */
+/**
+ * Where the captured screen sits on the stage at zoom 1: centred on the
+ * stage, the caption floating over it; on the portrait stage as large as
+ * fits.
+ */
 export function stageGeometry(brand, viewport) {
+  const band = bandOf(brand);
+  if (RULES.format === 'portrait') {
+    const inset = brand.layout?.portrait?.inset ?? brand.layout?.inset ?? 0;
+    const m = RULES.width * inset;
+    const k = Math.min((RULES.width - 2 * m) / viewport.width, (RULES.height - 2 * m) / viewport.height);
+    const sw = viewport.width * k;
+    const sh = viewport.height * k;
+    return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2, band };
+  }
   const inset = brand.layout?.inset ?? 0;
   const k = (RULES.width * (1 - 2 * inset)) / viewport.width;
   const sw = viewport.width * k;
   const sh = viewport.height * k;
-  return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2, band: brand.layout?.captionBand ?? 260 };
+  return { k, sw, sh, ox: (RULES.width - sw) / 2, oy: (RULES.height - sh) / 2, band };
 }
 
 export const toStage = (geo, p) => ({ x: geo.ox + p.x * geo.k, y: geo.oy + p.y * geo.k });
@@ -218,7 +274,7 @@ export const WIDE = { z: 1, cx: RULES.width / 2, cy: RULES.height / 2 };
 
 /** The frame area left for the target once the caption band is taken. */
 export function freeArea(brand, captionPosition) {
-  const band = brand.layout?.captionBand ?? 260;
+  const band = bandOf(brand);
   const m = RULES.height * RULES.safeMargin;
   return captionPosition === 'top'
     ? { x: m, y: band, width: RULES.width - 2 * m, height: RULES.height - band - m }
@@ -243,7 +299,7 @@ export function cameraFor(brand, geo, box, { mode, zoom, low }, captionPosition 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 export function captionBandRect(brand, position) {
-  const band = brand.layout?.captionBand ?? 260;
+  const band = bandOf(brand);
   return position === 'top' ? { x: 0, y: 0, width: RULES.width, height: band } : { x: 0, y: RULES.height - band, width: RULES.width, height: band };
 }
 
@@ -349,6 +405,7 @@ export function highlightAt(plan, f, glide = 0.5) {
  * @param {{storyboard:any, timeline:any, brand:any, lang?:string}} input
  */
 export function buildPlan({ storyboard, timeline, brand, lang }) {
+  setFormat(timeline.app.viewport);
   const fps = RULES.fps;
   const tx = texts(storyboard, lang);
   const pace = paceOf(storyboard);
@@ -513,6 +570,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     fps,
     width: RULES.width,
     height: RULES.height,
+    format: RULES.format,
+    touch: !!timeline.app.touch,
     durationInFrames: F(t),
     pace,
     cameraDuration: camDuration,
@@ -548,14 +607,14 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     const camOpts = { mode: s.sb.camera ?? (s.cap.target && s.sb.zoom != null ? 'target' : 'wide'), zoom: s.sb.zoom };
     // The caption stays at the bottom in every shot: a caption that jumps to
     // the top for a target low on the screen confuses the viewer. Such a
-    // target is framed by panning further down instead.
+    // target is framed by panning further down instead. Portrait too.
     const position = 'bottom';
     // Only when that helps: a target too tall to clear the caption at any
     // framing keeps the usual one, as it did before.
     const frameFor = (mode) => {
       const opts = { ...camOpts, mode };
-      let cam = cameraFor(brand, geo, s.cap.target, opts);
-      if (s.cap.target) {
+      let cam = cameraFor(brand, geo, s.cap.target, opts, position);
+      if (s.cap.target && position === 'bottom') {
         const band = captionBandRect(brand, 'bottom');
         const seen = (c) => projectBox(c, boxToStage(geo, s.cap.target));
         if (overlaps(seen(cam), band)) {
@@ -636,6 +695,8 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
       target: s.cap.target,
       rings,
       clicks: s.cap.actions.filter((a) => a.type === 'click').map((a) => ({ f: outputAt(base, a.t), x: a.at[0], y: a.at[1] })),
+      // A finger's swipe on a phone: from, to (output frames), and its path in screen CSS px.
+      swipes: s.cap.actions.filter((a) => a.type === 'scroll' && a.swipe).flatMap((a) => a.swipe.map((w) => ({ from: outputAt(base, w.start), to: outputAt(base, w.end), a: { x: w.from[0], y: w.from[1] }, b: { x: w.to[0], y: w.to[1] } }))),
       keys: s.cap.actions.filter((a) => a.type === 'type').flatMap((a) => a.keys.map((k) => outputAt(base, k))),
       shortcuts: (s.cap.shortcuts ?? []).map((k) => ({ f: outputAt(base, k.t), keys: k.keys })),
       hold: s.hold,
@@ -736,6 +797,7 @@ export function buildPlan({ storyboard, timeline, brand, lang }) {
     highlights,
     cameraKeys: keys.sort((a, b) => a.f - b.f),
     clicks: steps.flatMap((s) => s.clicks),
+    swipes: steps.flatMap((s) => s.swipes),
     keys: steps.flatMap((s) => s.keys),
     shortcuts: steps.flatMap((s) => s.shortcuts),
   };

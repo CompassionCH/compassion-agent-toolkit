@@ -1,11 +1,11 @@
 // Playwright capture helper: drives the real app with human pacing, records the
 // screen at device scale factor 2 and writes capture/timeline.json, which the
 // composition reads. Usage: see capture/capture.mjs.
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ACTS, paceOf } from '../src/plan.js';
+import { ACTS, ease, paceOf, phoneViewport } from '../src/plan.js';
 
 // The brisk pace. The storyboard's pace (PACES in src/plan.js) overrides it,
 // and startCapture's `pace` option overrides both.
@@ -27,7 +27,6 @@ const DEFAULT_PACE = {
 };
 
 const sleep = (s) => new Promise((r) => setTimeout(r, Math.max(0, s * 1000)));
-const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - (-2 * p + 2) ** 3 / 2);
 const round = (n, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
 
 function run(cmd, args) {
@@ -57,8 +56,9 @@ const roundBox = (b) => b && { x: round(b.x, 1), y: round(b.y, 1), width: round(
  * @param {object} o
  * @param {string} o.url first screen of the video (recording starts once it has loaded)
  * @param {string} [o.storyboard] storyboard path; every step() id must exist in it
- * @param {{width:number,height:number}} [o.viewport] CSS pixels, 16:9
- * @param {number} [o.scale] device scale factor (2 keeps text sharp at zoom 2)
+ * @param {{width:number,height:number}} [o.viewport] CSS pixels, 16:9 (with phone: taller than wide)
+ * @param {number} [o.scale] device scale factor (2 keeps text sharp at zoom 2; 3 on a phone)
+ * @param {boolean|number} [o.phone] a phone: touch, taps and swipes, a portrait video; a number sets the viewport's width (default 390)
  * @param {string[]} [o.hide] CSS selectors hidden in every frame (update notices, cookie banners)
  * @param {(page: import('playwright').Page) => Promise<void>} [o.prepare] runs before recording starts
  */
@@ -74,6 +74,16 @@ export async function startCapture(o) {
     video: 'public/capture/screen.mp4',
     ...o,
   };
+  // A phone: the viewport fills the portrait stage.
+  const touch = !!opts.phone;
+  if (touch) {
+    const brand = JSON.parse(await fs.readFile(opts.brand ?? 'brand.json', 'utf8').catch(() => '{}'));
+    if (!o.viewport) opts.viewport = phoneViewport(brand, typeof opts.phone === 'number' ? opts.phone : 390);
+    if (!o.scale) opts.scale = 3;
+  }
+  // The video encoder (libx264, yuv420p) refuses an odd size: fail now, not after the whole capture.
+  const odd = ['width', 'height'].filter((k) => (opts.viewport[k] * opts.scale) % 2);
+  if (odd.length) throw new Error(`The video would be ${opts.viewport.width * opts.scale}×${opts.viewport.height * opts.scale} px, odd in ${odd.join(' and ')}: the encoder refuses it. Use an even viewport ${odd.join(' and ')} or an even scale.`);
   const storyboard = JSON.parse(await fs.readFile(opts.storyboard, 'utf8'));
   const pace = { ...DEFAULT_PACE, ...paceOf(storyboard).capture, ...(o.pace ?? {}) };
   const known = new Map();
@@ -90,7 +100,12 @@ export async function startCapture(o) {
     headless: opts.headless,
     args: [`--force-device-scale-factor=${opts.scale}`, '--hide-scrollbars'],
   });
-  const context = await browser.newContext({ viewport: opts.viewport, deviceScaleFactor: opts.scale, colorScheme: 'light' });
+  const context = await browser.newContext({
+    viewport: opts.viewport,
+    deviceScaleFactor: opts.scale,
+    colorScheme: 'light',
+    ...(touch ? { isMobile: true, hasTouch: true, userAgent: devices['iPhone 13'].userAgent } : {}),
+  });
   if (opts.hide.length) {
     const css = `${opts.hide.join(',')}{display:none!important}`;
     await context.addInitScript((rule) => {
@@ -202,6 +217,12 @@ export async function startCapture(o) {
   }
 
   async function moveTo(x, y) {
+    if (touch) {
+      // No pointer on a phone: the finger lands where it taps.
+      mouse = { x, y };
+      current?.cursor.push([round(now()), round(x, 1), round(y, 1)]);
+      return;
+    }
     const from = mouse;
     const dist = Math.hypot(x - from.x, y - from.y);
     if (dist < 2) return;
@@ -253,6 +274,72 @@ export async function startCapture(o) {
   // after a key or a click (to a ring on its result) is not one.
   function arrived() {
     if (current && current.readAt == null && !current.actions.some((a) => ACTS.includes(a.type))) current.readAt = round(now());
+  }
+
+  // A real touch swipe that scrolls by delta CSS px, in strokes of at most
+  // 60 % of the screen, along the column of box when given. Returns each
+  // stroke's path, for the finger the video draws: none when delta is a few px.
+  async function swipeBy(delta, box, duration) {
+    // A few px: no swipe at all. A touch that hardly moves is read as a tap on whatever is under it.
+    if (Math.abs(delta) < 10) return [];
+    const { width: w, height: h } = opts.viewport;
+    const x = Math.round(Math.min(Math.max(box ? box.x + box.width / 2 : w / 2, w * 0.2), w * 0.8));
+    const strokes = Math.max(1, Math.ceil(Math.abs(delta) / (h * 0.6)));
+    const swipe = [];
+    for (let i = 0; i < strokes; i++) {
+      const d = delta / strokes;
+      const y0 = Math.round(d > 0 ? h * 0.75 : h * 0.25);
+      const start = now();
+      // Touch events at 60 Hz, eased: slow at the end, so the page does not fling on.
+      const n = Math.max(6, Math.round((duration / strokes) * 60));
+      const t0s = Date.now() / 1000;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let j = 1; j <= n; j++) {
+        await sleep(t0s + (j / n) * (duration / strokes) - Date.now() / 1000);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 - d * ease(j / n) }] });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      swipe.push({ start: round(start), end: round(now()), from: [x, y0], to: [x, Math.round(y0 - d)] });
+      await sleep(0.15);
+    }
+    return swipe;
+  }
+
+  // On a phone, a fixed bar (a bottom tab bar, a sticky header) can cover the
+  // element: the tap would hit the bar. Swipe the element up to the top third
+  // first, recorded like scroll(). Returns its new box, or null when clear.
+  // When the page cannot scroll far enough (the element sits at its bottom),
+  // the bar still covers it: throw, naming the bar, rather than tap the bar.
+  async function uncover(loc, p, position) {
+    if (!touch || !loc) return null;
+    // What covers the point, described (tag#id.class), or null when the element itself is hit.
+    const coverAt = (q) => loc.evaluate((el, [x, y]) => {
+      const hit = document.elementFromPoint(x, y);
+      if (hit && (el === hit || el.contains(hit))) return null;
+      if (!hit) return 'nothing (the point is off the page)';
+      const cls = typeof hit.className === 'string' ? hit.className.trim().split(/\s+/).filter(Boolean).slice(0, 3).map((c) => `.${c}`).join('') : '';
+      return `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ''}${cls}`;
+    }, [q.x, q.y]).catch(() => null);
+    if (!(await coverAt(p))) return null;
+    const began = now();
+    const box = await loc.boundingBox();
+    if (!box) return null;
+    const swipe = await swipeBy(box.y - opts.viewport.height / 3, box, pace.scroll);
+    if (swipe.length) need().actions.push({ type: 'scroll', start: round(began), end: round(now()), swipe });
+    await sleep(0.4);
+    const after = await loc.boundingBox();
+    if (!after) return null;
+    const still = await coverAt(pointIn(after, position));
+    if (still) throw new Error(`The element to tap is still covered by ${still} after swiping: the page cannot scroll it clear of the bar. Hide the bar (hide option) or tap another element.`);
+    return after;
+  }
+
+  // A click with the mouse, or a tap with the finger on a phone.
+  async function press(p) {
+    if (touch) return page.touchscreen.tap(p.x, p.y);
+    await page.mouse.down();
+    await sleep(0.06);
+    await page.mouse.up();
   }
 
   async function settle({ navigates, until, cut, clickAt }) {
@@ -318,8 +405,9 @@ export async function startCapture(o) {
       s.actions.push({ type: 'focus', ring, start: round(now()), end: null, box, label, ...(ring && rest === false ? { rest } : {}), ...(text ? { measured: true } : {}) });
       lastBox = box;
       if (ring && rest !== false) {
-        const p = await restPoint(box, rest);
-        await moveTo(p.x, p.y);
+        // On a phone nothing moves: give the ring the time a pointer would take to reach it.
+        if (touch) await sleep(pace.dwell);
+        else await moveTo(...Object.values(await restPoint(box, rest)));
         arrived();
       }
     },
@@ -329,12 +417,12 @@ export async function startCapture(o) {
       need();
       const box = await locate(target).boundingBox();
       if (!box) throw new Error('Cannot rest the pointer beside an invisible target');
-      const p = await restPoint(box, position);
-      await moveTo(p.x, p.y);
+      if (!touch) await moveTo(...Object.values(await restPoint(box, position)));
       arrived();
     },
 
     async hover(target, { position, dwell = pace.dwell } = {}) {
+      if (touch) throw new Error('A phone has no hover: show the element with focus(target, { ring: true }), or tap it');
       const s = need();
       const start = now();
       const { box, label } = await boxOf(target);
@@ -355,17 +443,21 @@ export async function startCapture(o) {
      */
     async click(target, { position, navigates = false, until, cut, pause } = {}) {
       const s = need();
-      const start = now();
-      const { box, label } = await boxOf(target);
-      const p = pointIn(box, position);
+      let start = now();
+      let { box, label } = await boxOf(target);
+      let p = pointIn(box, position);
+      const clear = await uncover(lastLoc, p, position);
+      // After a swipe the ring starts where the element came to rest, not while the page still slides.
+      if (clear) {
+        p = pointIn((box = clear), position);
+        start = now();
+      }
       await moveTo(p.x, p.y);
       arrived();
       await sleep(pace.beforeClick);
       const at = now();
-      await page.mouse.down();
-      await sleep(0.06);
       const nav = navigates ? page.waitForEvent('framenavigated', { predicate: (f) => f === page.mainFrame() }) : null;
-      await page.mouse.up();
+      await press(p);
       if (nav) await nav;
       // nav: the click changes the view; the camera shows the new one whole.
       s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label, ...(navigates || until ? { nav: true } : {}) });
@@ -383,17 +475,21 @@ export async function startCapture(o) {
       if (!target) lastLoc = null; // the focused field: keep lastBox, never an earlier element's locator
       let box = lastBox;
       let label = '';
-      const start = now();
+      let start = now();
       if (target) {
         ({ box, label } = await boxOf(target));
-        const p = pointIn(box, position);
+        let p = pointIn(box, position);
+        const clear = await uncover(lastLoc, p, position);
+        // After a swipe the ring starts where the element came to rest, not while the page still slides.
+        if (clear) {
+          p = pointIn((box = clear), position);
+          start = now();
+        }
         await moveTo(p.x, p.y);
         arrived();
         await sleep(pace.beforeClick);
         const at = now();
-        await page.mouse.down();
-        await sleep(0.06);
-        await page.mouse.up();
+        await press(p);
         s.actions.push({ type: 'click', start: round(start), end: round(at), t: round(at), at: [round(p.x, 1), round(p.y, 1)], box, label });
         await sleep(0.35);
       }
@@ -425,7 +521,7 @@ export async function startCapture(o) {
       await sleep(pause);
     },
 
-    /** Scroll the page with the wheel until `target` sits near the top third. */
+    /** Scroll the page with the wheel (on a phone, swipe) until `target` sits near the top third. */
     async scroll(target, { duration = pace.scroll } = {}) {
       const s = need();
       const began = now();
@@ -433,6 +529,13 @@ export async function startCapture(o) {
       await loc.waitFor({ state: 'attached' });
       const box = await loc.boundingBox();
       const delta = box ? box.y - opts.viewport.height / 3 : 0;
+      if (touch) {
+        const swipe = await swipeBy(delta, box, duration);
+        if (!swipe.length) return; // already in place: no swipe, nothing to record
+        s.actions.push({ type: 'scroll', start: round(began), end: round(now()), swipe });
+        await sleep(0.4);
+        return;
+      }
       // The wheel scrolls whatever is under the pointer: bring it over the
       // target's column first, so a panel that scrolls on its own (an Odoo
       // form, a sidebar) moves rather than the page.
@@ -494,7 +597,7 @@ export async function startCapture(o) {
       const timeline = {
         version: 1,
         capturedAt: new Date().toISOString(),
-        app: { url: opts.url, viewport: opts.viewport, deviceScaleFactor: opts.scale },
+        app: { url: opts.url, viewport: opts.viewport, deviceScaleFactor: opts.scale, ...(touch ? { touch: true } : {}) },
         video: { file: path.relative('public', opts.video), width: opts.viewport.width * opts.scale, height: opts.viewport.height * opts.scale, fps: 60, duration: round(end) },
         frames: frames.map((f) => round(f.t - t0)),
         cuts,
